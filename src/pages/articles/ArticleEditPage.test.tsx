@@ -6,7 +6,6 @@ import { server } from '../../test/server';
 import { makeArticle } from '../../test/fixtures';
 import { createAppQueryClient } from '../../lib/queryClient';
 import { articleKeys } from '../../hooks/articles/articleKeys';
-import { DEFAULT_ARTICLE_PARAMS } from '../../utils/articles/listParams';
 it('waits for a stale refresh then protects the draft from later query updates', async () => {
   let release!: (a: ReturnType<typeof makeArticle>) => void;
   const pending = new Promise<ReturnType<typeof makeArticle>>((resolve) => {
@@ -37,6 +36,24 @@ it('waits for a stale refresh then protects the draft from later query updates',
   expect(title).toHaveValue('尚未保存的草稿');
   expect(await screen.findByText('已下架')).toBeVisible();
   expect(screen.queryByText('已发布')).not.toBeInTheDocument();
+  await user.clear(title);
+  await user.type(title, '最新标题');
+  await user.click(screen.getByRole('button', { name: '返回列表' }));
+  expect(await screen.findByRole('heading', { name: '文章列表' })).toBeVisible();
+});
+it('returns to the list after restoring article content with Windows line endings', async () => {
+  server.use(
+    http.get('*/api/admin/articles/1', () =>
+      HttpResponse.json(makeArticle({ content: '第一行\r\n第二行' })),
+    ),
+  );
+  const { user } = renderApp('/admin/articles/1/edit');
+  const content = await screen.findByRole('textbox', { name: '正文' });
+  await user.type(content, 'X{Backspace}');
+  expect(content).toHaveValue('第一行\n第二行');
+
+  await user.click(screen.getByRole('button', { name: '返回列表' }));
+  expect(await screen.findByRole('heading', { name: '文章列表' })).toBeVisible();
 });
 it('does not offer stale editing after refresh failure and allows initialization retry', async () => {
   const client = createAppQueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -120,12 +137,16 @@ it('preserves draft after PATCH validation failure and supports cancel to the or
   expect(title).toHaveValue('保留草稿');
   await user.click(screen.getByRole('button', { name: '取消' }));
   await waitFor(() =>
+    expect(screen.getByRole('dialog', { name: '存在未保存的修改' })).toBeVisible(),
+  );
+  await user.click(screen.getByRole('button', { name: '放弃修改并离开' }));
+  await waitFor(() =>
     expect(router.state.location.pathname + router.state.location.search).toBe(
       '/admin/articles?page=2',
     ),
   );
 });
-it('ignores navigation from a late save after moving to another article draft', async () => {
+it('blocks leaving during an unchanged edit save and returns to the list on success', async () => {
   let started = false,
     release!: () => void;
   const pending = new Promise<void>((resolve) => {
@@ -138,24 +159,17 @@ it('ignores navigation from a late save after moving to another article draft', 
       return HttpResponse.json(makeArticle({ id: 1, title: 'A 已保存' }));
     }),
   );
-  const client = createAppQueryClient({ defaultOptions: { queries: { retry: false } } });
-  const listKey = articleKeys.list(DEFAULT_ARTICLE_PARAMS);
-  client.setQueryData(listKey, { items: [], total: 0 });
-  const { user, router } = renderApp('/admin/articles/1/edit', { client });
+  const { user, router } = renderApp('/admin/articles/1/edit');
   await screen.findByRole('textbox', { name: '标题' });
   await user.click(screen.getByRole('button', { name: '提交' }));
   await waitFor(() => expect(started).toBe(true));
   await act(() => router.navigate('/admin/articles/2/edit'));
-  const title = await screen.findByRole('textbox', { name: '标题' });
-  await user.clear(title);
-  await user.type(title, 'B 的未保存草稿');
-  await act(async () => {
-    release();
-  });
-  await waitFor(() => expect(client.getMutationCache().getAll()[0]?.state.status).toBe('success'));
-  expect(router.state.location.pathname).toBe('/admin/articles/2/edit');
-  expect(screen.getByRole('textbox', { name: '标题' })).toHaveValue('B 的未保存草稿');
-  expect(client.getQueryState(listKey)?.isInvalidated).toBe(true);
+  expect(await screen.findByText('正在保存，请稍候')).toBeVisible();
+  expect(router.state.location.pathname).toBe('/admin/articles/1/edit');
+
+  release();
+  await waitFor(() => expect(router.state.location.pathname).toBe('/admin/articles'));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 it('keeps the new article draft when a previous detail request finishes late', async () => {
   let release!: () => void;
@@ -182,6 +196,23 @@ it('keeps the new article draft when a previous detail request finishes late', a
     await pending;
   });
   expect(screen.getByRole('textbox', { name: '标题' })).toHaveValue('第二篇的草稿');
+});
+it('guards channel edits and clears the unload reminder when switching articles', async () => {
+  const { router, user } = renderApp('/admin/articles/1/edit');
+  await user.click(await screen.findByRole('combobox', { name: '所属频道' }));
+  await user.click(await screen.findByRole('option', { name: '产品' }));
+  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false);
+
+  await act(() => router.navigate('/admin/articles/2/edit'));
+  await waitFor(() =>
+    expect(screen.getByRole('dialog', { name: '存在未保存的修改' })).toBeVisible(),
+  );
+  await user.click(screen.getByRole('button', { name: '放弃修改并离开' }));
+  expect(await screen.findByRole('textbox', { name: '标题' })).toHaveValue('Vue 笔记 02');
+  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true);
+
+  await user.click(screen.getByRole('button', { name: '返回列表' }));
+  expect(await screen.findByRole('heading', { name: '文章列表' })).toBeVisible();
 });
 it('does not mount an editor for invalid article IDs', async () => {
   renderApp('/admin/articles/0/edit');
