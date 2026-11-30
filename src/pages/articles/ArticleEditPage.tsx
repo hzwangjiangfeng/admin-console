@@ -7,6 +7,7 @@ import { useArticleDetailQuery } from '../../hooks/articles/useArticleQueries';
 import type { ArticleFormValues } from '../../types/articles';
 import { useUpdateArticleMutation } from '../../hooks/articles/useArticleMutations';
 import { useSessionActive } from '../../hooks/useSessionActive';
+import { useUnsavedChangesGuard } from '../../hooks/useUnsavedChangesGuard';
 import ArticleForm from '../../components/articles/ArticleForm';
 import ArticleStatusTag from '../../components/articles/ArticleStatusTag';
 import styles from './ArticlePages.module.css';
@@ -48,15 +49,12 @@ function ArticleEditSession({ id }: { id: number }) {
 
   // 获取更新文章的异步操作
   const mutation = useUpdateArticleMutation();
+  const { setDirty, leaveDialog } = useUnsavedChangesGuard();
 
-  // 获取编程式导航函数
   const navigate = useNavigate();
-  // 获取当前路由状态，location.state 用于获取进入当前页面时携带的路由状态
   const location = useLocation();
   const back = () => navigate(getArticleListReturnTo(location.state));
-  // 获取当前会话是否仍然活跃的函数，避免在组件卸载后尝试更新状态
   const isSessionActive = useSessionActive();
-  // Ant Design 的 App.useApp() 提供了全局的 message，在 src/app/AppProviders.tsx 中已配置
   const { message } = App.useApp();
 
   return (
@@ -121,6 +119,7 @@ function ArticleEditSession({ id }: { id: number }) {
             initialValues={initialValues}
             isSubmitting={mutation.isPending}
             fieldErrors={mutation.error?.fieldErrors}
+            onDirtyChange={setDirty}
             onCancel={back}
             onSubmit={async (input) => {
               try {
@@ -128,18 +127,17 @@ function ArticleEditSession({ id }: { id: number }) {
               } catch {
                 return;
               }
-              // 如果组件不处于活动状态（比如，用户已经离开了编辑页面），直接返回
               if (!isSessionActive()) return;
-              // 显示保存成功提示，void 明确表示不等待消息关闭（省略其实也是一样的效果）
-              void message.success('保存成功');
-              // 成功后跳转回文章列表页，使用 replace 避免用户点击浏览器“后退”时回到已提交的表单页
+              setDirty(false);
               navigate(getArticleListReturnTo(location.state), { replace: true });
+              void message.success('保存成功');
             }}
           />
         ) : (
           !detail.isError && <Skeleton active />
         )}
       </Card>
+      {leaveDialog}
     </section>
   );
 }

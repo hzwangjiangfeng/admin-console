@@ -54,6 +54,49 @@ test('edit saves and returns to the original filtered list', async ({ page }) =>
   await expect(page).toHaveURL('http://127.0.0.1:5173/admin/articles?keyword=React');
   await expect(page.getByRole('link', { name: 'React 更新后的文章', exact: true })).toBeVisible();
 });
+test('protects an edited draft on sidebar navigation and browser back', async ({ page }) => {
+  const source = '/admin/articles?keyword=React';
+  await page.goto(source);
+  await page.getByRole('link', { name: '编辑', exact: true }).first().click();
+  const content = page.getByRole('textbox', { name: '正文', exact: true });
+  await content.fill('尚未保存的正文');
+
+  const dialog = page.getByRole('dialog', { name: '存在未保存的修改' });
+  await page.getByRole('link', { name: '文章管理', exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: '继续编辑' }).click();
+  await expect(content).toHaveValue('尚未保存的正文');
+
+  await page.goBack();
+  await expect(dialog).toBeVisible();
+  await expect(page).toHaveURL(/\/edit$/);
+  await dialog.getByRole('button', { name: '放弃修改并离开' }).click();
+  await expect(page).toHaveURL(source);
+});
+test('uses the browser leave prompt when reloading a new draft', async ({ page }) => {
+  await page.goto('/admin/articles/new');
+  const title = page.getByRole('textbox', { name: '标题', exact: true });
+  await title.click();
+  await title.fill('尚未保存的标题');
+
+  const dialog = page.waitForEvent('dialog').then(async (dialog) => {
+    await dialog.dismiss();
+    expect(dialog.type()).toBe('beforeunload');
+  });
+  await page.evaluate(() => window.location.reload());
+  await dialog;
+  await expect(title).toHaveValue('尚未保存的标题');
+
+  await title.clear();
+  const dialogsAfterRestore: string[] = [];
+  page.on('dialog', async (dialog) => {
+    dialogsAfterRestore.push(dialog.type());
+    await dialog.accept();
+  });
+  await page.reload();
+  await expect(title).toHaveValue('');
+  expect(dialogsAfterRestore).toEqual([]);
+});
 test('delete the final page and recover one page while preserving page size', async ({ page }) => {
   await page.goto('/admin/articles?page=35&pageSize=1&sortOrder=desc');
   await page.getByRole('button', { name: '删除《React 实践 01》', exact: true }).click();
