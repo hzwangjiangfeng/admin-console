@@ -21,7 +21,9 @@ export default function ArticleForm({
 }: ArticleFormProps) {
   // 创建表单实例
   const [form] = Form.useForm<ArticleFormValues>();
+  // 保存初始值的快照，能够跨渲染保持同一个引用，且初始化只执行一次，作为一个稳定的比较基准，用于比较表单是否被修改
   const initialSnapshot = useRef(initialValues);
+
   // 处理后端返回的字段错误：如果后端返回了字段校验错误，就把这些错误显示在对应的表单字段下方
   useEffect(() => {
     if (fieldErrors)
@@ -47,16 +49,17 @@ export default function ArticleForm({
       layout="vertical"
       initialValues={initialValues}
       disabled={isSubmitting}
+      // 当表单值发生变化时，比较当前值与初始值，判断是否有未保存的修改，并调用父组件传入的 onDirtyChange 回调
       onValuesChange={(_, values) => {
         const initial = initialSnapshot.current;
-        // 文本框会把正文中的 CRLF 和 CR 转成 LF，比较时也统一换行符。
+        // 文本框会把正文中的 CRLF 和 CR 转成 LF，比较时也统一换行符
         const content = (values.content ?? '').replace(/\r\n?/g, '\n');
         const initialContent = (initial.content ?? '').replace(/\r\n?/g, '\n');
-        onDirtyChange?.(
+        const isDirty =
           (values.title ?? '') !== (initial.title ?? '') ||
-            values.channelId !== initial.channelId ||
-            content !== initialContent,
-        );
+          values.channelId !== initial.channelId ||
+          content !== initialContent;
+        onDirtyChange?.(isDirty);
       }}
       // 表单校验通过后，执行完整数据校验并调用父组件的提交函数
       onFinish={async (values) => {

@@ -237,7 +237,7 @@ export default function ArticleListPage() {
         return;
       }
 
-      // 从当前选中的文章 ID 中移除删除成功的 ID，保留其他选中项
+      // 移除操作成功的文章 ID，保留失败项
       setSelectedIds((ids) => ids.filter((id) => !succeededIds.includes(id)));
       // 批量删除或存在状态筛选时的批量发布/下架，可能减少当前列表的总条数，因此需要在列表刷新后检查并修正页码
       if (batchAction === 'delete' || params.status !== null) {

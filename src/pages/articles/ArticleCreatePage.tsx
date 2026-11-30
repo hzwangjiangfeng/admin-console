@@ -51,7 +51,6 @@ export default function ArticleCreatePage() {
               setSaving(false);
             }
             if (!isSessionActive()) return;
-            // 成功后跳转回文章列表页，使用 replace 避免用户点击浏览器“后退”时回到已提交的表单页
             // 拦截器读到 dirtyRef 为 false，不会拦截（不会弹出确认对话框）【如何拦截的？】
             setDirty(false);
             navigate('/admin/articles', { replace: true });
