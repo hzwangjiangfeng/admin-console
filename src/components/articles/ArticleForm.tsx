@@ -94,7 +94,8 @@ export default function ArticleForm({
         >
           提交
         </Button>
-        <Button aria-label="取消" onClick={onCancel}>
+        {/* 保存期间也可通过取消按钮尝试离开 */}
+        <Button aria-label="取消" disabled={false} onClick={onCancel}>
           取消
         </Button>
       </Space>

@@ -9,7 +9,7 @@ import styles from './ArticlePages.module.css';
 export default function ArticleCreatePage() {
   // 创建文章的异步操作
   const mutation = useCreateArticleMutation();
-  const { setDirty, setSaving, leaveDialog } = useUnsavedChangesGuard(mutation.isPending);
+  const { setDirty, leaveDialog } = useUnsavedChangesGuard();
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -42,16 +42,13 @@ export default function ArticleCreatePage() {
           onCancel={() => navigate(getArticleListReturnTo(location.state))} // location.state 用于获取进入当前页面时携带的路由状态
           onSubmit={async (values) => {
             let article;
-            setSaving(true);
             try {
               article = await mutation.mutateAsync(values);
             } catch {
               return;
-            } finally {
-              setSaving(false);
             }
             if (!isSessionActive()) return;
-            // 拦截器读到 dirtyRef 为 false，不会拦截（不会弹出确认对话框）【如何拦截的？】
+            // 避免保存成功后的误拦截：当拦截器读到 dirtyRef 为 false，不会拦截
             setDirty(false);
             navigate('/admin/articles', { replace: true });
             // 成功通知：提供“查看文章”按钮，跳转到刚创建的文章详情页

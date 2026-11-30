@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import type userEvent from '@testing-library/user-event';
 import { it, expect } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -61,9 +61,14 @@ it('keeps the draft and prompts before leaving if a pending create fails', async
   await fill(user);
   await user.click(screen.getByRole('button', { name: '提交' }));
   await waitFor(() => expect(started).toBe(true));
-  await user.click(screen.getByRole('link', { name: '文章管理' }));
-  expect(await screen.findByText('正在保存，请稍候')).toBeVisible();
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  const cancel = screen.getByRole('button', { name: '取消' });
+  expect(cancel).toBeEnabled();
+  await user.click(cancel);
+  await waitFor(() =>
+    expect(screen.getByRole('dialog', { name: '存在未保存的修改' })).toBeVisible(),
+  );
+  await user.click(screen.getByRole('button', { name: '继续编辑' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   expect(router.state.location.pathname).toBe('/admin/articles/new');
 
   release();
@@ -73,6 +78,37 @@ it('keeps the draft and prompts before leaving if a pending create fails', async
   await waitFor(() =>
     expect(screen.getByRole('dialog', { name: '存在未保存的修改' })).toBeVisible(),
   );
+});
+it('keeps the destination page if a pending create succeeds after confirmed departure', async () => {
+  let finishSaving!: () => void;
+  const saving = new Promise<void>((resolve) => {
+    finishSaving = resolve;
+  });
+  server.use(
+    http.post('*/api/admin/articles', async () => {
+      await saving;
+      return HttpResponse.json(makeArticle({ id: 99 }), { status: 201 });
+    }),
+  );
+  const { user, router, queryClient } = renderApp('/admin/articles/new');
+
+  await fill(user);
+  const submit = screen.getByRole('button', { name: '提交' });
+  await user.click(submit);
+  await waitFor(() => expect(submit).toBeDisabled());
+  await act(() => router.navigate('/admin/articles/2/edit'));
+  await waitFor(() =>
+    expect(screen.getByRole('dialog', { name: '存在未保存的修改' })).toBeVisible(),
+  );
+  await user.click(screen.getByRole('button', { name: '放弃修改并离开' }));
+  expect(await screen.findByRole('textbox', { name: '标题' })).toHaveValue('Vue 笔记 02');
+
+  finishSaving();
+  await waitFor(() =>
+    expect(queryClient.getMutationCache().getAll()[0]?.state.status).toBe('success'),
+  );
+  expect(router.state.location.pathname).toBe('/admin/articles/2/edit');
+  expect(screen.queryByText('新增成功')).not.toBeInTheDocument();
 });
 it('cancels to a remembered list without prompting after restoring the initial values', async () => {
   const { user, router } = renderApp('/admin/articles/new', {

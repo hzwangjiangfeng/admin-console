@@ -49,7 +49,7 @@ function ArticleEditSession({ id }: { id: number }) {
 
   // 获取更新文章的异步操作
   const mutation = useUpdateArticleMutation();
-  const { setDirty, setSaving, leaveDialog } = useUnsavedChangesGuard(mutation.isPending);
+  const { setDirty, leaveDialog } = useUnsavedChangesGuard();
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -122,18 +122,14 @@ function ArticleEditSession({ id }: { id: number }) {
             onDirtyChange={setDirty}
             onCancel={back}
             onSubmit={async (input) => {
-              setSaving(true);
               try {
                 await mutation.mutateAsync({ id, input });
               } catch {
                 return;
-              } finally {
-                setSaving(false);
               }
               if (!isSessionActive()) return;
               setDirty(false);
               navigate(getArticleListReturnTo(location.state), { replace: true });
-              // 显示保存成功提示，void 明确表示不等待消息关闭（省略其实也是一样的效果）
               void message.success('保存成功');
             }}
           />

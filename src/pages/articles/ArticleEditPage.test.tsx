@@ -146,7 +146,7 @@ it('preserves draft after PATCH validation failure and supports cancel to the or
     ),
   );
 });
-it('blocks leaving during an unchanged edit save and returns to the list on success', async () => {
+it('allows leaving during an unchanged edit save and keeps the new page on success', async () => {
   let started = false,
     release!: () => void;
   const pending = new Promise<void>((resolve) => {
@@ -159,17 +159,22 @@ it('blocks leaving during an unchanged edit save and returns to the list on succ
       return HttpResponse.json(makeArticle({ id: 1, title: 'A 已保存' }));
     }),
   );
-  const { user, router } = renderApp('/admin/articles/1/edit');
+  const { user, router, queryClient } = renderApp('/admin/articles/1/edit');
   await screen.findByRole('textbox', { name: '标题' });
   await user.click(screen.getByRole('button', { name: '提交' }));
   await waitFor(() => expect(started).toBe(true));
   await act(() => router.navigate('/admin/articles/2/edit'));
-  expect(await screen.findByText('正在保存，请稍候')).toBeVisible();
-  expect(router.state.location.pathname).toBe('/admin/articles/1/edit');
+  await waitFor(() =>
+    expect(screen.getByRole('textbox', { name: '标题' })).toHaveValue('Vue 笔记 02'),
+  );
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
   release();
-  await waitFor(() => expect(router.state.location.pathname).toBe('/admin/articles'));
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  await waitFor(() =>
+    expect(queryClient.getMutationCache().getAll()[0]?.state.status).toBe('success'),
+  );
+  expect(router.state.location.pathname).toBe('/admin/articles/2/edit');
+  expect(screen.queryByText('保存成功')).not.toBeInTheDocument();
 });
 it('keeps the new article draft when a previous detail request finishes late', async () => {
   let release!: () => void;
