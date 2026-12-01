@@ -101,7 +101,9 @@ it('keeps the destination page if a pending create succeeds after confirmed depa
     expect(screen.getByRole('dialog', { name: '存在未保存的修改' })).toBeVisible(),
   );
   await user.click(screen.getByRole('button', { name: '放弃修改并离开' }));
-  expect(await screen.findByRole('textbox', { name: '标题' })).toHaveValue('Vue 笔记 02');
+  await waitFor(() =>
+    expect(screen.getByRole('textbox', { name: '标题' })).toHaveValue('Vue 笔记 02'),
+  );
 
   finishSaving();
   await waitFor(() =>
