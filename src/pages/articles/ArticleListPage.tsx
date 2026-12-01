@@ -5,6 +5,7 @@ import {
   App,
   Button,
   Card,
+  Dropdown,
   Form,
   Input,
   Modal,
@@ -15,6 +16,7 @@ import {
   Tooltip,
 } from 'antd';
 import type { TableProps } from 'antd';
+import { getArticles } from '../../api/articles.api';
 import ArticleStatusTag from '../../components/articles/ArticleStatusTag';
 import {
   ARTICLE_STATUS_NEXT,
@@ -29,8 +31,11 @@ import {
   useUpdateArticlesStatusMutation,
 } from '../../hooks/articles/useArticleMutations';
 import { useArticleListQuery } from '../../hooks/articles/useArticleQueries';
+import { useSessionActive } from '../../hooks/useSessionActive';
+import { createArticlesCsv, getArticleExportFilename } from '../../utils/articles/exportCsv';
 import { normalizeArticleParams, serializeArticleParams } from '../../utils/articles/listParams';
 import { createArticleListState } from '../../utils/articles/navigation';
+import { downloadFile } from '../../utils/downloadFile';
 import type { ArticleListItem, ArticleListParams, ArticleStatus } from '../../types/articles';
 import styles from './ArticlePages.module.css';
 
@@ -42,6 +47,8 @@ const BATCH_ACTION_TEXT = {
   delete: { label: '删除', hint: '已发布文章请先下架' },
 } satisfies Record<BatchAction, { label: string; hint: string }>;
 const BATCH_TARGET_STATUS = { publish: 'published', archive: 'archived' } as const;
+const MAX_EXPORT_ROWS = 1000;
+const EXPORT_LIMIT_MESSAGE = `单次最多导出 ${MAX_EXPORT_ROWS} 篇文章，请缩小筛选范围`;
 
 export default function ArticleListPage() {
   /* 列表查询：按 URL 中的筛选、排序和分页条件加载文章 */
@@ -192,14 +199,14 @@ export default function ArticleListPage() {
 
   // 是否有批量请求正在执行
   const batchPending = batchDeletion.isPending || batchStatusUpdate.isPending;
-  // 所有批量操作共用的禁用条件
-  const batchActionDisabled =
-    visibleSelectedIds.length === 0 ||
+  const listActionsUnavailable =
     query.isFetching ||
     query.isError ||
     statusUpdate.isPending ||
     deletion.isPending ||
     batchPending;
+  // 所有批量操作共用的禁用条件
+  const batchActionDisabled = visibleSelectedIds.length === 0 || listActionsUnavailable;
 
   // 处理用户打开确认弹窗后，列表数据又发生变化的情况
   // 场景一：文章离开当前页
@@ -251,6 +258,60 @@ export default function ArticleListPage() {
       else void message.success(`已${batchActionLabel} ${succeededIds.length} 篇文章`);
     } catch {
       void message.error(`批量${batchActionLabel}请求异常，请刷新列表后确认结果`);
+    }
+  }
+
+  /* 导出 CSV */
+  // 是否正在导出 CSV 文件，避免数据请求和处理过程中重复点击
+  const [isExporting, setIsExporting] = useState(false);
+  const isSessionActive = useSessionActive();
+  const matchingCount = query.data?.total ?? 0;
+  const exportLimitExceeded = matchingCount > MAX_EXPORT_ROWS;
+  const exportUnavailable = listActionsUnavailable || isExporting;
+  const selectedExportDisabled = exportUnavailable || selectedRows.length === 0;
+  const filteredExportDisabled = exportUnavailable || matchingCount === 0 || exportLimitExceeded;
+
+  function downloadArticles(articles: ArticleListItem[]) {
+    // 创建一个包含 CSV 字符串的 Blob 对象（由浏览器提供，对应浏览器内存中的一块文件数据）
+    // \uFEFF 帮助 Excel 正确识别 UTF-8 编码，避免中文乱码
+    // 指定文件的 MIME 类型为 CSV，字符编码为 UTF-8
+    const blob = new Blob(['\uFEFF', createArticlesCsv(articles)], {
+      type: 'text/csv;charset=utf-8',
+    });
+    downloadFile(blob, getArticleExportFilename());
+    void message.success(`已发起 ${articles.length} 篇文章的下载`);
+  }
+
+  // 导出 CSV 文件
+  async function exportArticles(scope: 'selected' | 'filtered') {
+    if (scope === 'selected' ? selectedExportDisabled : filteredExportDisabled) return;
+
+    try {
+      if (scope === 'selected') {
+        // 直接导出当前页选中的文章，无需重新请求接口
+        downloadArticles(selectedRows);
+        return;
+      }
+
+      setIsExporting(true);
+      // 重新请求文章列表接口，设置最大条数
+      const { items, total } = await getArticles({ ...params, page: 1, pageSize: MAX_EXPORT_ROWS });
+      // 由于导出操作可能需要较长时间，用户可能在等待期间切换了列表或退出登录
+      if (!isSessionActive()) return;
+      // 单次导出数量超过限制，或导出结果不完整，或没有符合条件的文章，都提示用户
+      if (total > MAX_EXPORT_ROWS) {
+        void message.error(EXPORT_LIMIT_MESSAGE);
+      } else if (items.length !== total) {
+        void message.error('导出数据不完整，请重试');
+      } else if (total === 0) {
+        void message.info('没有符合筛选条件的文章');
+      } else {
+        downloadArticles(items);
+      }
+    } catch {
+      if (isSessionActive()) void message.error('导出失败，请重试');
+    } finally {
+      if (scope === 'filtered' && isSessionActive()) setIsExporting(false);
     }
   }
 
@@ -420,9 +481,41 @@ export default function ArticleListPage() {
       <Card className={styles.panel}>
         <div className={styles.tableHeading}>
           <h2>全部文章</h2>
-          <span className={styles.muted}>
-            {query.isFetching && query.data ? '正在后台更新…' : '文章内容与发布记录'}
-          </span>
+          <Space>
+            <span className={styles.muted}>
+              {query.isFetching && query.data ? '正在后台更新…' : '文章内容与发布记录'}
+            </span>
+            <Dropdown
+              trigger={['click']}
+              menu={{
+                items: [
+                  {
+                    key: 'selected',
+                    label: `导出已选（${selectedRows.length} 篇）`,
+                    disabled: selectedExportDisabled,
+                    onClick: () => void exportArticles('selected'),
+                  },
+                  {
+                    key: 'filtered',
+                    label: (
+                      <>
+                        导出筛选结果（{matchingCount} 篇）
+                        {exportLimitExceeded && (
+                          <span className={styles.exportLimit}>{EXPORT_LIMIT_MESSAGE}</span>
+                        )}
+                      </>
+                    ),
+                    disabled: filteredExportDisabled,
+                    onClick: () => void exportArticles('filtered'),
+                  },
+                ],
+              }}
+            >
+              <Button loading={isExporting} disabled={isExporting} aria-haspopup="menu">
+                导出 CSV
+              </Button>
+            </Dropdown>
+          </Space>
         </div>
         {/* 批量操作栏：当前页至少有一篇文章被勾选时才显示 */}
         {visibleSelectedIds.length > 0 && (
