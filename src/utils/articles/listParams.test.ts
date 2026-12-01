@@ -76,3 +76,30 @@ it.each(['asc', 'desc'] as const)(
 );
 it('does not accept the misspelled updateAt sort field', () =>
   expect(normalizeArticleParams(new URLSearchParams('sortBy=updateAt')).sortBy).toBe('createdAt'));
+
+it('round trips calendar dates independently of the sort field', () => {
+  const search = new URLSearchParams(
+    'dateField=updatedAt&startDate=2028-02-29&endDate=2028-02-29&sortBy=createdAt',
+  );
+  const params = normalizeArticleParams(search);
+  expect(params.dateRange).toEqual({
+    field: 'updatedAt',
+    startDate: '2028-02-29',
+    endDate: '2028-02-29',
+  });
+  expect(params.sortBy).toBe('createdAt');
+  expect(normalizeArticleParams(serializeArticleParams(params))).toEqual(params);
+  search.delete('dateField');
+  expect(normalizeArticleParams(search).dateRange?.field).toBe('createdAt');
+});
+
+it.each([
+  'dateField=updatedAt',
+  'startDate=2026-02-01',
+  'startDate=2026-02-30&endDate=2026-03-01',
+  'startDate=2026-02-02&endDate=2026-02-01',
+  'startDate=2026-02-01&endDate=2026-02-01&dateField=publishedAt',
+])('drops the whole invalid date range while preserving other filters: %s', (dateSearch) => {
+  const params = normalizeArticleParams(new URLSearchParams(`${dateSearch}&keyword=React`));
+  expect(params).toEqual({ ...defaults, keyword: 'React' });
+});

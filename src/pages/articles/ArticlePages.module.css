@@ -26,6 +26,16 @@
 .filters {
   gap: 10px;
 }
+.filters :global(.ant-form-item) {
+  max-width: 100%;
+  margin-inline-end: 0;
+}
+.dateFilters {
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
+  gap: inherit;
+}
 .tableHeading {
   display: flex;
   align-items: center;
@@ -124,9 +134,6 @@
   .filters {
     display: flex;
     flex-direction: column;
-  }
-  .filters :global(.ant-form-item) {
-    margin-inline-end: 0;
   }
   .muted {
     display: none;

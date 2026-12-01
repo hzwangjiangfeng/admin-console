@@ -5,6 +5,7 @@ import {
   App,
   Button,
   Card,
+  DatePicker,
   Dropdown,
   Form,
   Input,
@@ -16,6 +17,8 @@ import {
   Tooltip,
 } from 'antd';
 import type { TableProps } from 'antd';
+import dayjs, { type Dayjs } from 'dayjs';
+import 'dayjs/locale/zh-cn';
 import { getArticles } from '../../api/articles.api';
 import ArticleStatusTag from '../../components/articles/ArticleStatusTag';
 import {
@@ -36,7 +39,12 @@ import { createArticlesCsv, getArticleExportFilename } from '../../utils/article
 import { normalizeArticleParams, serializeArticleParams } from '../../utils/articles/listParams';
 import { createArticleListState } from '../../utils/articles/navigation';
 import { downloadFile } from '../../utils/downloadFile';
-import type { ArticleListItem, ArticleListParams, ArticleStatus } from '../../types/articles';
+import type {
+  ArticleDateField,
+  ArticleListItem,
+  ArticleListParams,
+  ArticleStatus,
+} from '../../types/articles';
 import styles from './ArticlePages.module.css';
 
 const BATCH_ACTIONS = ['publish', 'archive', 'delete'] as const;
@@ -49,6 +57,30 @@ const BATCH_ACTION_TEXT = {
 const BATCH_TARGET_STATUS = { publish: 'published', archive: 'archived' } as const;
 const MAX_EXPORT_ROWS = 1000;
 const EXPORT_LIMIT_MESSAGE = `单次最多导出 ${MAX_EXPORT_ROWS} 篇文章，请缩小筛选范围`;
+const DATE_FORMAT = 'YYYY-MM-DD';
+const DATE_FIELD_OPTIONS = [
+  { value: 'createdAt', label: '创建时间' },
+  { value: 'updatedAt', label: '更新时间' },
+];
+const DATE_PRESETS = [
+  { label: '今天', days: 1 },
+  { label: '最近 7 天', days: 7 },
+  { label: '最近 30 天', days: 30 },
+].map(({ label, days }) => ({
+  label,
+  value: (): [Dayjs, Dayjs] => {
+    const today = dayjs().startOf('day');
+    return [today.subtract(days - 1, 'day'), today];
+  },
+}));
+
+interface FilterValues {
+  keyword: string;
+  channelId?: number;
+  status?: ArticleStatus;
+  dateField: ArticleDateField;
+  dates: [string, string] | null;
+}
 
 export default function ArticleListPage() {
   /* 列表查询：按 URL 中的筛选、排序和分页条件加载文章 */
@@ -67,7 +99,7 @@ export default function ArticleListPage() {
 
   /* URL -> 筛选表单 */
   // 创建筛选表单实例
-  const [form] = Form.useForm<{ keyword: string; channelId?: number; status?: ArticleStatus }>();
+  const [form] = Form.useForm<FilterValues>();
   // 依赖完整的查询串，URL 的其他查询参数（翻页或排序）发生变化时，也强制重新同步表单，用列表当前的筛选条件覆盖尚未提交的输入。比如：
   // 1. 当前列表按 React 筛选，输入框里显示 React
   // 2. 你把输入框改成 Vue，但还没点“查询”
@@ -76,21 +108,41 @@ export default function ArticleListPage() {
   const searchString = search.toString();
   // 当 URL 查询参数发生变化时，将最新的查询条件同步到 Ant Design 表单中，保证表单显示的内容与 URL 保持一致
   useEffect(() => {
+    const { dateRange } = params;
     form.setFieldsValue({
       keyword: params.keyword,
       channelId: params.channelId ?? undefined,
       status: params.status ?? undefined,
+      dateField: dateRange?.field ?? 'createdAt',
+      dates: dateRange ? [dateRange.startDate, dateRange.endDate] : null,
     });
-  }, [form, params.keyword, params.channelId, params.status, searchString]);
+  }, [form, params, searchString]);
 
   /* 筛选表单 -> URL */
   // 查询：更新文章列表的部分查询参数，并同步到 URL，驱动当前组件按新条件重新渲染
   function changeParams(patch: Partial<ArticleListParams>) {
     setSearch(serializeArticleParams({ ...params, ...patch }), { flushSync: true });
   }
+  // 提交筛选条件
+  function submitFilters(values: FilterValues) {
+    const [startDate, endDate] = values.dates ?? [];
+    changeParams({
+      keyword: (values.keyword ?? '').trim(),
+      channelId: values.channelId ?? null,
+      status: values.status ?? null,
+      dateRange: startDate && endDate ? { field: values.dateField, startDate, endDate } : undefined,
+      page: 1,
+    });
+  }
   // 重置：清空尚未提交的筛选输入，URL 查询参数全部恢复默认值，驱动当前组件按新条件重新渲染
   function resetParams() {
-    form.setFieldsValue({ keyword: '', channelId: undefined, status: undefined });
+    form.setFieldsValue({
+      keyword: '',
+      channelId: undefined,
+      status: undefined,
+      dateField: 'createdAt',
+      dates: null,
+    });
     setSearch(new URLSearchParams(), { flushSync: true });
   }
 
@@ -119,18 +171,14 @@ export default function ArticleListPage() {
     // 显示成功提示，void 明确表示不等待消息关闭（省略其实也是一样的效果）
     void message.success('删除成功');
   }
-  // 在删除文章或修改文章状态后，等待列表数据刷新，再判断当前页码是否仍然有效。如果当前页码超出了最大页码，就自动跳转到最后一个有效页
+
+  // 检查当前页码是否超过最大有效页码，如果超过则修正为最后一页
   useEffect(() => {
-    // 判断是否存在分页修正任务
-    if (repairSearch === null) return;
-    // 判断用户是否已经切换列表，由于删除、发布、下架都是异步操作，在请求完成之前，用户可能已经通过浏览器前进或后退切换了列表
-    if (repairSearch !== searchString) {
+    if (repairSearch !== null && repairSearch !== searchString) {
       setRepairSearch(null);
-      return;
     }
-    // 等待列表数据可用，这里直接 return，没有清空 repairSearch，因此分页修正任务依然存在
-    // 当 query.isFetching、query.isError 或 query.data 发生变化时，Effect 会再次执行
-    if (query.isFetching || query.isError || !query.data) return;
+    if (!params.dateRange && repairSearch !== searchString) return;
+    if (query.fetchStatus !== 'idle' || !query.isSuccess) return;
     // 计算最后一个有效页码
     const lastPage = Math.max(1, Math.ceil(query.data.total / params.pageSize));
     // 清空分页修正任务，无论最终是否需要跳转，本次检查都已经完成
@@ -139,7 +187,15 @@ export default function ArticleListPage() {
     if (params.page > lastPage) {
       setSearch(serializeArticleParams({ ...params, page: lastPage }), { replace: true });
     }
-  }, [repairSearch, query.isFetching, query.isError, query.data, params, searchString, setSearch]);
+  }, [
+    repairSearch,
+    query.fetchStatus,
+    query.isSuccess,
+    query.data,
+    params,
+    searchString,
+    setSearch,
+  ]);
 
   /* 更新状态 */
   // 更新状态的异步操作
@@ -414,23 +470,11 @@ export default function ArticleListPage() {
         </Link>
       </div>
 
-      {/* 筛选表单：按关键词和频道查询，或重置条件 */}
+      {/* 筛选表单：提交后同步到 URL */}
       <Card className={styles.panel}>
-        <Form
-          form={form}
-          layout="inline"
-          onFinish={(values) =>
-            changeParams({
-              keyword: (values.keyword ?? '').trim(),
-              channelId: values.channelId ?? null,
-              status: values.status ?? null,
-              page: 1,
-            })
-          }
-          className={styles.filters}
-        >
+        <Form form={form} layout="inline" onFinish={submitFilters} className={styles.filters}>
           <Form.Item label="标题关键词" name="keyword">
-            <Input placeholder="搜索文章标题" allowClear />
+            <Input placeholder="搜索文章标题" allowClear style={{ width: 180, maxWidth: '100%' }} />
           </Form.Item>
           <Form.Item label="所属频道" name="channelId">
             <Select
@@ -449,16 +493,53 @@ export default function ArticleListPage() {
               style={{ minWidth: 130 }}
             />
           </Form.Item>
-          <Form.Item>
-            <Space>
-              <Button type="primary" htmlType="submit" aria-label="查询">
-                查询
-              </Button>
-              <Button htmlType="button" aria-label="重置" onClick={resetParams}>
-                重置
-              </Button>
-            </Space>
-          </Form.Item>
+          <div className={styles.dateFilters}>
+            <Form.Item label="时间类型" name="dateField">
+              <Select options={DATE_FIELD_OPTIONS} virtual={false} style={{ minWidth: 130 }} />
+            </Form.Item>
+            <Form.Item
+              label="日期范围"
+              name="dates"
+              htmlFor="article-date-start"
+              trigger="onCalendarChange"
+              validateTrigger={[]}
+              getValueFromEvent={(_, dates: [string, string]) => dates}
+              getValueProps={(dates: FilterValues['dates']) => ({
+                value:
+                  dates?.map((date) => (date ? dayjs(new Date(`${date}T00:00:00`)) : null)) ?? null,
+              })}
+              rules={[
+                {
+                  validator: async (_, dates: FilterValues['dates']) => {
+                    const [start, end] = dates ?? [];
+                    if (!start && !end) return;
+                    if (!start || !end) throw new Error('请选择开始日期和结束日期');
+                    if (start > end) throw new Error('开始日期不能晚于结束日期');
+                  },
+                },
+              ]}
+            >
+              <DatePicker.RangePicker
+                id={{ start: 'article-date-start', end: 'article-date-end' }}
+                placeholder={['开始日期', '结束日期']}
+                format={DATE_FORMAT}
+                allowEmpty={[true, true]}
+                order={false}
+                presets={DATE_PRESETS}
+                style={{ width: 256, maxWidth: '100%' }}
+              />
+            </Form.Item>
+            <Form.Item>
+              <Space>
+                <Button type="primary" htmlType="submit" aria-label="查询">
+                  查询
+                </Button>
+                <Button htmlType="button" aria-label="重置" onClick={resetParams}>
+                  重置
+                </Button>
+              </Space>
+            </Form.Item>
+          </div>
         </Form>
       </Card>
 

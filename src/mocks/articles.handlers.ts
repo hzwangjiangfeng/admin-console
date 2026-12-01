@@ -2,7 +2,11 @@ import { http, HttpResponse } from 'msw';
 import { ARTICLE_STATUS_NEXT } from '../constants/articleStatuses';
 import type { Article } from '../types/articles';
 import { articleStore } from './data/articles';
-import { normalizeArticleParams, parseArticleId } from '../utils/articles/listParams';
+import {
+  isArticleDateField,
+  normalizeArticleParams,
+  parseArticleId,
+} from '../utils/articles/listParams';
 import { validateArticleInput } from '../utils/articles/validation';
 const notFound = () =>
   HttpResponse.json({ code: 'ARTICLE_NOT_FOUND', message: '文章不存在' }, { status: 404 });
@@ -10,13 +14,36 @@ const malformed = () =>
   HttpResponse.json({ code: 'BAD_REQUEST', message: '请求格式错误' }, { status: 400 });
 export const articleHandlers = [
   http.get('*/api/admin/articles', ({ request }) => {
-    const p = normalizeArticleParams(new URL(request.url).searchParams);
-    const filtered = articleStore.articles.filter(
-      (a) =>
+    const search = new URL(request.url).searchParams;
+    const p = normalizeArticleParams(search);
+    const dateField = search.get('dateField');
+    const startAt = search.get('startAt');
+    const endBefore = search.get('endBefore');
+    const startTime = Date.parse(startAt ?? '');
+    const endTime = Date.parse(endBefore ?? '');
+    if (
+      (dateField !== null || startAt !== null || endBefore !== null) &&
+      (!isArticleDateField(dateField) ||
+        !startAt?.endsWith('Z') ||
+        !endBefore?.endsWith('Z') ||
+        !Number.isFinite(startTime) ||
+        !Number.isFinite(endTime) ||
+        startTime > endTime)
+    ) {
+      return malformed();
+    }
+
+    const filtered = articleStore.articles.filter((a) => {
+      if (isArticleDateField(dateField)) {
+        const time = Date.parse(a[dateField]);
+        if (!(time >= startTime && time < endTime)) return false;
+      }
+      return (
         (!p.keyword || a.title.includes(p.keyword)) &&
         (p.channelId === null || a.channelId === p.channelId) &&
-        (p.status === null || a.status === p.status),
-    );
+        (p.status === null || a.status === p.status)
+      );
+    });
     const direction = p.sortOrder === 'desc' ? -1 : 1;
     filtered.sort(
       (a, b) => direction * (Date.parse(a[p.sortBy]) - Date.parse(b[p.sortBy]) || a.id - b.id),
