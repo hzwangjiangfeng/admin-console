@@ -2,7 +2,7 @@ import type { AxiosResponse } from 'axios';
 import type { ArticleListParams, CreateArticleInput, UpdateArticleInput } from '../types/articles';
 import { http } from '../lib/http';
 import { toApiError } from '../lib/apiError';
-import { serializeArticleParams } from '../utils/articles/listParams';
+import { serializeArticleRequestParams } from '../utils/articles/listParams';
 import { invalidArticleResponse, readArticle, readArticleList } from './articleResponses';
 
 async function request<T>(
@@ -17,7 +17,7 @@ async function request<T>(
 }
 export const getArticles = (params: ArticleListParams, signal?: AbortSignal) =>
   request(
-    () => http.get('/admin/articles', { params: serializeArticleParams(params), signal }),
+    () => http.get('/admin/articles', { params: serializeArticleRequestParams(params), signal }),
     (response) => readArticleList(response.data, response.status),
   );
 export const getArticle = (id: number, signal?: AbortSignal) =>

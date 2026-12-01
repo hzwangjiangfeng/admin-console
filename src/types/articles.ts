@@ -26,13 +26,19 @@ export interface ApiErrorResponse {
   message: string;
   fieldErrors?: FieldErrors;
 }
-export type ArticleSortField = 'createdAt' | 'updatedAt';
+export type ArticleDateField = 'createdAt' | 'updatedAt';
+export interface ArticleDateRange {
+  field: ArticleDateField;
+  startDate: string;
+  endDate: string;
+}
 export interface ArticleListParams {
   page: number;
   pageSize: number;
   keyword: string;
   channelId: number | null;
   status: ArticleStatus | null;
-  sortBy: ArticleSortField;
+  dateRange?: ArticleDateRange;
+  sortBy: ArticleDateField;
   sortOrder: 'asc' | 'desc';
 }

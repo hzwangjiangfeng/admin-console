@@ -1,7 +1,11 @@
 import { it, expect } from 'vitest';
 import { resetArticleStore } from './data/articles';
 import { getArticles } from '../api/articles.api';
-import { DEFAULT_ARTICLE_PARAMS, normalizeArticleParams } from '../utils/articles/listParams';
+import {
+  DEFAULT_ARTICLE_PARAMS,
+  normalizeArticleParams,
+  serializeArticleParams,
+} from '../utils/articles/listParams';
 import { makeArticle } from '../test/fixtures';
 const sortingCases = [
   ['createdAt', 'asc', [1, 2, 3]],
@@ -66,6 +70,39 @@ it('returns zero total for unmatched titles', async () =>
     items: [],
     total: 0,
   }));
+
+it('includes both calendar boundaries correctly and filters the chosen field before pagination', async () => {
+  const start = new Date(2026, 2, 8);
+  const end = new Date(2026, 2, 9);
+  const previousDay = new Date(start.getTime() - 1).toISOString();
+  const lastMillisecond = new Date(end.getTime() - 1).toISOString();
+  resetArticleStore([
+    makeArticle({ id: 1, createdAt: previousDay }),
+    makeArticle({ id: 2, createdAt: start.toISOString() }),
+    makeArticle({ id: 3, createdAt: previousDay, updatedAt: lastMillisecond }),
+    makeArticle({ id: 4, createdAt: end.toISOString() }),
+    makeArticle({ id: 5, createdAt: lastMillisecond, status: 'published' }),
+  ]);
+
+  const params = normalizeArticleParams(
+    new URLSearchParams(
+      'dateField=updatedAt&startDate=2026-03-08&endDate=2026-03-08&status=draft&sortBy=updatedAt&pageSize=1',
+    ),
+  );
+  expect(await getArticles(params)).toMatchObject({ total: 2, items: [{ id: 3 }] });
+  expect(await getArticles({ ...params, page: 2 })).toMatchObject({
+    total: 2,
+    items: [{ id: 2 }],
+  });
+
+  const byCreated = serializeArticleParams(params);
+  byCreated.set('dateField', 'createdAt');
+  expect(await getArticles(normalizeArticleParams(byCreated))).toMatchObject({
+    total: 1,
+    items: [{ id: 2 }],
+  });
+});
+
 it('rejects malformed JSON with HTTP 400', async () => {
   const response = await fetch('http://localhost:5173/api/admin/articles', {
     method: 'POST',
