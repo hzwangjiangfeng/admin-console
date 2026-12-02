@@ -4,6 +4,7 @@ import { server } from '../test/server';
 import {
   getArticle,
   getArticles,
+  getArticleStats,
   createArticle,
   updateArticle,
   deleteArticle,
@@ -11,6 +12,31 @@ import {
 import { resetArticleStore } from '../mocks/data/articles';
 import { makeArticle } from '../test/fixtures';
 import { DEFAULT_ARTICLE_PARAMS } from '../utils/articles/listParams';
+
+it('returns status and channel counts across all articles', async () => {
+  await expect(getArticleStats()).resolves.toMatchObject({
+    total: 35,
+    published: 12,
+    draft: 12,
+    archived: 11,
+    byChannel: [
+      { channelId: 1, count: 12 },
+      { channelId: 2, count: 12 },
+      { channelId: 3, count: 11 },
+    ],
+    createdByMonth: expect.any(Array),
+  });
+});
+
+it('rejects an incomplete stats response instead of treating it as an empty dashboard', async () => {
+  server.use(
+    http.get('*/api/admin/articles/stats', () =>
+      HttpResponse.json({ total: 0, published: 0, draft: 0, archived: 0 }),
+    ),
+  );
+  await expect(getArticleStats()).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+});
+
 it('rejects an HTML homepage returned with HTTP 200 instead of caching it as a list', async () => {
   server.use(
     http.get('*/api/admin/articles', () =>

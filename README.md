@@ -1,6 +1,6 @@
 # admin-console
 
-基于 React、TypeScript 和 Vite 的管理后台，当前提供文章管理模块。项目使用 Ant Design、React Router、TanStack Query、Axios 和 MSW。
+基于 React、TypeScript 和 Vite 的管理后台，提供数据看板和文章管理。项目使用 Ant Design、React Router、TanStack Query、Axios、MSW 和 Apache ECharts。
 
 ## 环境与启动
 
@@ -13,6 +13,8 @@ npm run dev
 
 打开终端中 Vite 提供的地址，访问 `/admin/articles`。页面提供分页、筛选、排序、详情、新增、编辑和删除。频道固定为技术、产品、随笔；正文当前按纯文本输入和展示。
 
+数据看板位于 `/admin/dashboard`，展示文章总数和各状态统计、状态分布、各频道文章数量，以及最近 12 个月的新增趋势。点击统计卡可打开对应文章列表。
+
 ## 数据与 Mock
 
 - `.env.development` 的 `VITE_ENABLE_MOCK=true` 开启开发环境 MSW，启动时先等待 worker 就绪，再挂载应用。
@@ -20,11 +22,13 @@ npm run dev
 - **整页刷新会恢复种子数据，不提供数据持久化。** 关闭页面后也不保证保留查询缓存。
 - 设置 `VITE_ENABLE_MOCK=false` 可关闭 Mock；须另行提供真实 `/api/admin/articles` 服务。
 - 真实接口在列表摘要和详情响应中均须返回 `status`（`draft`、`published` 或 `archived`）。列表 GET 支持按 `status` 筛选，文章 PATCH 接受 `status` 并校验流转；本仓库不实现真实后端。
+- 数据看板通过 `GET /api/admin/articles/stats` 获取全量聚合。响应包含 `total`、`published`、`draft`、`archived`、`byChannel: { channelId, count }[]` 和 `createdByMonth: { month, count }[]`。新增趋势基于当前文章的 `createdAt`，按北京时间返回含当月在内的最近 12 个自然月，月份使用 `YYYY-MM`，没有新增的月份补零。
 - 生产构建默认不会启动 MSW；设置 `VITE_DEMO_MODE=true` 可部署无后端的演示版。正式使用需要关闭演示模式并提供真实 `/api` 服务或反向代理。
 - 本项目不包含后端、数据库、Redis、账号权限、富文本解析或自动保存。
 
 ### Mock 请求异常排查
 
+- 切回标签页时，应用会先恢复当前页面的 Mock 拦截，再重新查询过期数据。该过程保留当前页面的模拟数据。
 - 若 Chrome 已有 `mockServiceWorker.js` 控制器，但 API 仍返回 HTML，请检查 **Application → Service Workers → Bypass for network** 是否开启，并确认开发 Mock 已启动。控制器存在不等于当前请求被拦截。
 - Mock 开启时，未被拦截而到达 Vite 的 `/api` 请求返回明确的 `503 / MOCK_NOT_INTERCEPTED` JSON 错误，不再回退到前端 HTML。
 - API 层在进入 Query 缓存前校验文章/列表响应；HTML 或错误结构会报 `INVALID_RESPONSE`，不会被当成成功的空列表。此类配置/契约错误不自动重试；界面提供明确的查询重试入口，写请求不会因此重复提交。

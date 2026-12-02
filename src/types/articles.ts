@@ -1,4 +1,12 @@
 export type ArticleStatus = 'draft' | 'published' | 'archived';
+export interface ArticleStats {
+  total: number;
+  published: number;
+  draft: number;
+  archived: number;
+  byChannel: { channelId: number; count: number }[];
+  createdByMonth: { month: string; count: number }[];
+}
 export interface Article {
   id: number;
   title: string;

@@ -1,14 +1,20 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { createArticle, updateArticle, deleteArticle } from '../../api/articles.api';
 import type { Article, CreateArticleInput, UpdateArticleInput } from '../../types/articles';
 import type { ApiError } from '../../lib/apiError';
 import { articleKeys } from './articleKeys';
+
+function invalidateArticleListsAndStats(client: QueryClient) {
+  void client.invalidateQueries({ queryKey: articleKeys.lists() }).catch(() => {});
+  void client.invalidateQueries({ queryKey: articleKeys.stats(), exact: true }).catch(() => {});
+}
+
 export function useCreateArticleMutation() {
   const client = useQueryClient();
   return useMutation<Article, ApiError, CreateArticleInput>({
     mutationFn: createArticle,
     onSuccess: () => {
-      void client.invalidateQueries({ queryKey: articleKeys.lists() }).catch(() => {});
+      invalidateArticleListsAndStats(client);
     },
   });
 }
@@ -17,7 +23,7 @@ export function useUpdateArticleMutation() {
   return useMutation<Article, ApiError, { id: number; input: UpdateArticleInput }>({
     mutationFn: (v) => updateArticle(v.id, v.input),
     onSuccess: (_, v) => {
-      void client.invalidateQueries({ queryKey: articleKeys.lists() }).catch(() => {});
+      invalidateArticleListsAndStats(client);
       void client
         .invalidateQueries({ queryKey: articleKeys.detail(v.id), exact: true })
         .catch(() => {});
@@ -30,7 +36,7 @@ export function useDeleteArticleMutation() {
     mutationFn: deleteArticle,
     onSuccess: (_, id) => {
       client.removeQueries({ queryKey: articleKeys.detail(id), exact: true });
-      void client.invalidateQueries({ queryKey: articleKeys.lists() }).catch(() => {});
+      invalidateArticleListsAndStats(client);
     },
   });
 }
@@ -54,7 +60,7 @@ export function useDeleteArticlesMutation() {
     onSuccess: ({ deletedIds }) => {
       for (const id of deletedIds)
         client.removeQueries({ queryKey: articleKeys.detail(id), exact: true });
-      void client.invalidateQueries({ queryKey: articleKeys.lists() }).catch(() => {});
+      invalidateArticleListsAndStats(client);
     },
   });
 }
@@ -81,7 +87,7 @@ export function useUpdateArticlesStatusMutation() {
           .invalidateQueries({ queryKey: articleKeys.detail(id), exact: true })
           .catch(() => {});
       }
-      void client.invalidateQueries({ queryKey: articleKeys.lists() }).catch(() => {});
+      invalidateArticleListsAndStats(client);
     },
   });
 }
