@@ -47,7 +47,7 @@ const STATUS_COLORS = { published: '#15805c', draft: '#61748f', archived: '#d684
 function Chart({
   title, // 图表名称
   description, // 图表的数据文字描述，不会显示在页面上
-  option, // ECharts 的绘图配置
+  option, // ECharts 的绘图配置，用于告诉 ECharts 应该画什么、在哪里画、使用什么颜色以及如何交互
 }: {
   title: string;
   description: string;
@@ -55,10 +55,10 @@ function Chart({
 }) {
   // 保存图表容器的 DOM 引用，对应后面的 <div ref={container} />
   const container = useRef<HTMLDivElement>(null);
-  // 保存 ECharts 创建的图表实例引用，对应后面的 instance.current = chart 和 instance.current?.setOption(option)
+  // 保存 ECharts 创建的图表实例的引用，对应后面的 instance.current = chart 和 instance.current?.setOption(option)
   const instance = useRef<EChartsType>(null);
 
-  // 创建、监听容器尺寸和销毁图表
+  // 初始化、缩放尺寸和销毁图表
   // 为什么要把 init() 放在 useEffect 里面？ECharts 初始化必须依赖真实的 DOM 节点，需要等 React 完成 DOM 提交
   useEffect(() => {
     const element = container.current;
@@ -132,15 +132,19 @@ export default function DashboardCharts({ stats }: { stats: ArticleStats }) {
             title="文章状态分布"
             description={describeCounts(statuses)}
             option={{
+              // 鼠标悬浮提示框，由鼠标指向某个数据项时触发
+              // 自定义提示内容：{b} 表示数据项名称（data[i].name），{c} 表示数据项数值（data[i].value），{d} 表示数据项百分比（ECharts 内部计算）
               tooltip: { trigger: 'item', formatter: '{b}：{c} 篇（{d}%）' },
+              // 图例，bottom: 0 将图例放在底部，selectedMode: false 禁止通过点击图例隐藏某个状态的数据，保证图表始终展示完整的状态分布
               legend: { bottom: 0, selectedMode: false },
+              // 图表的数据系列
               series: [
                 {
-                  type: 'pie',
-                  radius: ['48%', '72%'],
-                  center: ['50%', '44%'],
-                  label: { show: false },
-                  data: statuses,
+                  type: 'pie', // 饼图
+                  radius: ['48%', '72%'], // 内半径和外半径，形成环形图
+                  center: ['50%', '44%'], // 圆心位置
+                  label: { show: false }, // 不显示数据标签
+                  data: statuses, // 数据项数组，每个数据项包含 name、value 和 itemStyle
                 },
               ],
             }}
@@ -158,18 +162,23 @@ export default function DashboardCharts({ stats }: { stats: ArticleStats }) {
             title="各频道文章数量"
             description={describeCounts(channels)}
             option={{
+              // 图表的内边距，避免图表内容被遮挡
               grid: { top: 24, bottom: 30, left: 42, right: 16 },
+              // 鼠标悬浮提示框，按坐标轴触发悬浮提示
               tooltip: { trigger: 'axis' },
+              // X 轴为类目轴，数据为各频道名称
               xAxis: { type: 'category', data: channels.map(({ name }) => name) },
+              // Y 轴为数值轴，最小间隔为 1
               yAxis: { type: 'value', minInterval: 1 },
+              // 图表的数据系列
               series: [
                 {
-                  name: '文章数',
-                  type: 'bar',
-                  data: channels.map(({ value }) => value),
-                  barMaxWidth: 42,
-                  label: { show: true, position: 'top' },
-                  itemStyle: { color: '#2563eb', borderRadius: [5, 5, 0, 0] },
+                  name: '文章数', // 系列名称
+                  type: 'bar', // 柱状图
+                  data: channels.map(({ value }) => value), // 数据项数组，每个数据项对应一个频道的文章数量
+                  barMaxWidth: 42, // 柱子最大宽度
+                  label: { show: true, position: 'top' }, // 显示柱子顶部的数值标签
+                  itemStyle: { color: '#2563eb', borderRadius: [5, 5, 0, 0] }, // 柱子颜色和圆角
                 },
               ],
             }}
@@ -186,17 +195,22 @@ export default function DashboardCharts({ stats }: { stats: ArticleStats }) {
             title="文章新增趋势"
             description={describeCounts(months)}
             option={{
+              // 图表的内边距，避免图表内容被遮挡
               grid: { top: 22, bottom: 36, left: 42, right: 30 },
+              // 鼠标悬浮提示框，按坐标轴触发悬浮提示
               tooltip: { trigger: 'axis' },
+              // X 轴为类目轴，数据为各月份名称
               xAxis: { type: 'category', data: months.map(({ name }) => name) },
+              // Y 轴为数值轴，最小间隔为 1
               yAxis: { type: 'value', minInterval: 1 },
+              // 图表的数据系列
               series: [
                 {
-                  name: '新增文章',
-                  type: 'line',
-                  data: months.map(({ value }) => value),
-                  itemStyle: { color: '#2563eb' },
-                  areaStyle: { opacity: 0.09 },
+                  name: '新增文章', // 系列名称
+                  type: 'line', // 折线图
+                  data: months.map(({ value }) => value), // 数据项数组，每个数据项对应一个月份的新增文章数量
+                  itemStyle: { color: '#2563eb' }, // 折线颜色
+                  areaStyle: { opacity: 0.09 }, // 区域填充样式，形成面积图
                 },
               ],
             }}
