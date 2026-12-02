@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import { ARTICLE_STATUS_NEXT } from '../constants/articleStatuses';
 import type { Article } from '../types/articles';
+import { summarizeArticles } from './articleStats';
 import { articleStore } from './data/articles';
 import {
   isArticleDateField,
@@ -61,6 +62,9 @@ export const articleHandlers = [
       }));
     return HttpResponse.json({ items, total: filtered.length });
   }),
+  http.get('*/api/admin/articles/stats', () =>
+    HttpResponse.json(summarizeArticles(articleStore.articles)),
+  ),
   http.get('*/api/admin/articles/:id', ({ params }) => {
     const article = articleStore.articles.find((a) => a.id === parseArticleId(String(params.id)));
     return article ? HttpResponse.json(article) : notFound();

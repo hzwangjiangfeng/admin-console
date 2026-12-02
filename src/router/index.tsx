@@ -16,6 +16,12 @@ export const routes: RouteObject[] = [
         Component: AdminLayout,
         children: [
           {
+            path: 'dashboard',
+            lazy: async () => ({
+              Component: (await import('../pages/dashboard/DashboardPage')).default,
+            }),
+          },
+          {
             path: 'articles/:id/edit',
             lazy: async () => ({
               Component: (await import('../pages/articles/ArticleEditPage')).default,

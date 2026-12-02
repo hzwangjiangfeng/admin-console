@@ -3,7 +3,12 @@ import type { ArticleListParams, CreateArticleInput, UpdateArticleInput } from '
 import { http } from '../lib/http';
 import { toApiError } from '../lib/apiError';
 import { serializeArticleRequestParams } from '../utils/articles/listParams';
-import { invalidArticleResponse, readArticle, readArticleList } from './articleResponses';
+import {
+  invalidArticleResponse,
+  readArticle,
+  readArticleList,
+  readArticleStats,
+} from './articleResponses';
 
 async function request<T>(
   run: () => Promise<AxiosResponse<unknown>>,
@@ -19,6 +24,11 @@ export const getArticles = (params: ArticleListParams, signal?: AbortSignal) =>
   request(
     () => http.get('/admin/articles', { params: serializeArticleRequestParams(params), signal }),
     (response) => readArticleList(response.data, response.status),
+  );
+export const getArticleStats = (signal?: AbortSignal) =>
+  request(
+    () => http.get('/admin/articles/stats', { signal }),
+    (response) => readArticleStats(response.data, response.status),
   );
 export const getArticle = (id: number, signal?: AbortSignal) =>
   request(

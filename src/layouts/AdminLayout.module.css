@@ -30,11 +30,18 @@
   color: white;
   font-size: 20px;
 }
+.nav {
+  display: grid;
+  gap: 6px;
+}
 .navLink {
-  display: block;
-  background: #213353;
   border-radius: 8px;
   padding: 13px 16px;
+  color: #d4deef;
+}
+.navLink:hover,
+.navLink[aria-current='page'] {
+  background: #213353;
   color: #fff;
 }
 .workspace {
