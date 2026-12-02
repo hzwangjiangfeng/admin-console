@@ -28,6 +28,7 @@ npm run dev
 
 ### Mock 请求异常排查
 
+- 切回标签页时，应用会先恢复当前页面的 Mock 拦截，再重新查询过期数据。该过程保留当前页面的模拟数据。
 - 若 Chrome 已有 `mockServiceWorker.js` 控制器，但 API 仍返回 HTML，请检查 **Application → Service Workers → Bypass for network** 是否开启，并确认开发 Mock 已启动。控制器存在不等于当前请求被拦截。
 - Mock 开启时，未被拦截而到达 Vite 的 `/api` 请求返回明确的 `503 / MOCK_NOT_INTERCEPTED` JSON 错误，不再回退到前端 HTML。
 - API 层在进入 Query 缓存前校验文章/列表响应；HTML 或错误结构会报 `INVALID_RESPONSE`，不会被当成成功的空列表。此类配置/契约错误不自动重试；界面提供明确的查询重试入口，写请求不会因此重复提交。

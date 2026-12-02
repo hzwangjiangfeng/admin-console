@@ -51,3 +51,34 @@ test('shows article aggregates and refreshes the dashboard after publishing from
     .toBe(await chart.evaluate((element) => element.clientWidth));
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
+
+test('refreshes stale stats when the tab returns after Chrome stops the Mock worker', async ({
+  page,
+  context,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-12-02T10:00:00.000Z'));
+  await page.goto('/admin/dashboard');
+  await expect(page.getByRole('link', { name: '文章总数 35' })).toBeVisible();
+
+  const created = await page.evaluate(async () => {
+    const response = await fetch('/api/admin/articles', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: '切回标签页前新增', channelId: 1, content: '测试正文' }),
+    });
+    return response.status;
+  });
+  expect(created).toBe(201);
+
+  const session = await context.newCDPSession(page);
+  await session.send('ServiceWorker.enable');
+  await session.send('ServiceWorker.stopAllWorkers');
+  await page.clock.setFixedTime(new Date('2026-12-02T10:02:00.000Z'));
+
+  const statsResponse = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === '/api/admin/articles/stats',
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  expect((await statsResponse).status()).toBe(200);
+  await expect(page.getByRole('link', { name: '文章总数 36' })).toBeVisible();
+});

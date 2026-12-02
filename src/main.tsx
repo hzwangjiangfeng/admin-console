@@ -13,8 +13,8 @@ async function bootstrap() {
     (import.meta.env.DEV && import.meta.env.VITE_ENABLE_MOCK === 'true') ||
     import.meta.env.VITE_DEMO_MODE === 'true'
   ) {
-    const { worker } = await import('./mocks/browser');
-    await worker.start({ onUnhandledRequest: 'bypass' });
+    const { startMocking } = await import('./mocks/browser');
+    await startMocking();
   }
 
   // 找到 index.html 中的 #root，把 React 应用「渲染」到这个容器里
