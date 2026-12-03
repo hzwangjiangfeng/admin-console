@@ -1,8 +1,9 @@
+import { ARTICLE_TIME_ZONE } from '../utils/articles/calendar';
 import { CHANNELS } from '../constants/channels';
 import type { Article, ArticleStats } from '../types/articles';
 
 const monthFormatter = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Asia/Shanghai',
+  timeZone: ARTICLE_TIME_ZONE,
   year: 'numeric',
   month: '2-digit',
 });

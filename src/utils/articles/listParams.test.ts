@@ -1,5 +1,11 @@
+import { articleMonthRange } from './calendar';
 import { it, expect } from 'vitest';
-import { normalizeArticleParams, parseArticleId, serializeArticleParams } from './listParams';
+import {
+  normalizeArticleParams,
+  parseArticleId,
+  serializeArticleParams,
+  serializeArticleRequestParams,
+} from './listParams';
 const defaults = {
   page: 1,
   pageSize: 10,
@@ -102,4 +108,30 @@ it.each([
 ])('drops the whole invalid date range while preserving other filters: %s', (dateSearch) => {
   const params = normalizeArticleParams(new URLSearchParams(`${dateSearch}&keyword=React`));
   expect(params).toEqual({ ...defaults, keyword: 'React' });
+});
+
+it.each([
+  ['2028-02-01', '2028-02-29', '2028-01-31T16:00:00.000Z', '2028-02-29T16:00:00.000Z'],
+  ['2026-12-01', '2026-12-31', '2026-11-30T16:00:00.000Z', '2026-12-31T16:00:00.000Z'],
+])(
+  'requests the full Beijing calendar range %s through %s',
+  (startDate, endDate, startAt, endBefore) => {
+    const params = normalizeArticleParams(new URLSearchParams({ startDate, endDate }));
+    const request = serializeArticleRequestParams(params);
+    expect(request.get('startAt')).toBe(startAt);
+    expect(request.get('endBefore')).toBe(endBefore);
+  },
+);
+
+it.each([
+  ['2028-02', '2028-02-29'],
+  ['2026-02', '2026-02-28'],
+  ['2026-09', '2026-09-30'],
+  ['2026-12', '2026-12-31'],
+])('builds the inclusive creation range for %s', (month, endDate) => {
+  expect(articleMonthRange(month)).toEqual({
+    dateField: 'createdAt',
+    startDate: month + '-01',
+    endDate,
+  });
 });

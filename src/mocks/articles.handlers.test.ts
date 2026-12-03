@@ -72,8 +72,8 @@ it('returns zero total for unmatched titles', async () =>
   }));
 
 it('includes both calendar boundaries correctly and filters the chosen field before pagination', async () => {
-  const start = new Date(2026, 2, 8);
-  const end = new Date(2026, 2, 9);
+  const start = new Date('2026-03-08T00:00:00+08:00');
+  const end = new Date('2026-03-09T00:00:00+08:00');
   const previousDay = new Date(start.getTime() - 1).toISOString();
   const lastMillisecond = new Date(end.getTime() - 1).toISOString();
   resetArticleStore([
