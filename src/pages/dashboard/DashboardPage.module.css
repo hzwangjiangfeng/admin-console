@@ -109,3 +109,9 @@
     padding: 12px;
   }
 }
+.chart canvas {
+  cursor: default;
+}
+.clickable canvas {
+  cursor: pointer;
+}

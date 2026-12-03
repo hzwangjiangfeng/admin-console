@@ -1,12 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
-test.use({ timezoneId: 'Asia/Shanghai' });
+test.use({ timezoneId: 'America/Los_Angeles' });
 
 test('applies date presets only on query and keeps the selected dates through sorting, pagination and export', async ({
   page,
 }) => {
-  await page.clock.setFixedTime(new Date('2026-02-01T15:30:00Z'));
+  await page.clock.setFixedTime(new Date('2026-02-01T00:30:00Z'));
   const source = '/admin/articles?page=2&pageSize=1&sortOrder=asc';
   await page.goto(source);
   await expect(page.getByText('共 35 篇', { exact: true })).toBeVisible();

@@ -1,3 +1,4 @@
+import { articleDayStart } from './calendar';
 import type { ArticleDateField, ArticleDateRange, ArticleListParams } from '../../types/articles';
 import { isArticleStatus } from '../../constants/articleStatuses';
 import { isChannelId } from '../../constants/channels';
@@ -77,13 +78,12 @@ export function serializeArticleRequestParams({ dateRange, ...params }: ArticleL
   const search = serializeArticleParams(params);
   if (dateRange) {
     const { field, startDate, endDate } = dateRange;
-    // 先计算日历上的次日，再转换到本地零点，避免把一天固定为 24 小时。
-    const nextDay = new Date(`${endDate}T00:00:00Z`);
+    // 请求上界是结束日期次日的北京时间零点。
+    const nextDay = articleDayStart(endDate);
     nextDay.setUTCDate(nextDay.getUTCDate() + 1);
-    const nextDate = nextDay.toISOString().split('T')[0];
     search.set('dateField', field);
-    search.set('startAt', new Date(`${startDate}T00:00:00`).toISOString());
-    search.set('endBefore', new Date(`${nextDate}T00:00:00`).toISOString());
+    search.set('startAt', articleDayStart(startDate).toISOString());
+    search.set('endBefore', nextDay.toISOString());
   }
   return search;
 }

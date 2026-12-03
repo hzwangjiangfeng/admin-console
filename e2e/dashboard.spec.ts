@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 
 test('shows article aggregates and refreshes the dashboard after publishing from a metric link', async ({
   page,
@@ -81,4 +81,110 @@ test('refreshes stale stats when the tab returns after Chrome stops the Mock wor
   await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
   expect((await statsResponse).status()).toBe(200);
   await expect(page.getByRole('link', { name: '文章总数 36' })).toBeVisible();
+});
+
+// Vite serves the same ECharts module used by the chart. Only its coordinates
+// come from ECharts; hover and click still go through the browser.
+function chartPoint(chart: Locator, category: string, value: number) {
+  return chart.evaluate(
+    async (element, coordinates) => {
+      const modulePath = '/@id/echarts/core';
+      const { getInstanceByDom }: typeof import('echarts/core') = await import(modulePath);
+      const [x, y] = getInstanceByDom(element as HTMLElement)!.convertToPixel(
+        { seriesIndex: 0 },
+        coordinates,
+      );
+      return { x, y };
+    },
+    [category, value],
+  );
+}
+
+test.describe('chart drill-down', () => {
+  test.use({ timezoneId: 'America/Los_Angeles' });
+
+  test('opens status and channel details from the canvas', async ({ page }) => {
+    await page.goto('/admin/dashboard');
+    const pie = page.getByRole('img', { name: /^文章状态分布/ });
+    const { width, height } = await pie.evaluate((el) => ({
+      width: el.clientWidth,
+      height: el.clientHeight,
+    }));
+    const center = { x: width / 2, y: height * 0.44 };
+    await pie.click({ position: center });
+    // The center legend entry is below the hole; neither target is a sector.
+    await pie.click({ position: { x: width / 2, y: height - 12 } });
+    await expect(page).toHaveURL('/admin/dashboard');
+    const draft = { x: center.x, y: center.y + height * 0.3 };
+    await pie.hover({ position: draft });
+    await expect(pie.getByText(/草稿：12 篇/)).toBeVisible();
+    await pie.click({ position: draft });
+    await expect(page).toHaveURL('/admin/articles?status=draft');
+    await expect(page.getByText('共 12 篇', { exact: true })).toBeVisible();
+    await page.goBack();
+
+    const channel = page.getByRole('region', { name: '各频道文章数量' });
+    const bar = channel.getByRole('img');
+    const product = await chartPoint(bar, '产品', 6);
+    await bar.hover({ position: product });
+    await expect(bar.getByText('产品', { exact: true })).toBeVisible();
+    await bar.click({ position: product });
+    await expect(page).toHaveURL('/admin/articles?channelId=2');
+    await expect(page.getByText('共 12 篇', { exact: true })).toBeVisible();
+  });
+
+  test('opens a Beijing month at its data point in a US browser', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-02-01T00:00:00Z') });
+    await page.goto('/admin/articles');
+    await expect(page.getByText('共 35 篇', { exact: true })).toBeVisible();
+    for (const [instant, title] of [
+      ['2026-02-28T16:00:00Z', '三月月初'],
+      ['2026-03-31T15:59:59.999Z', '三月月末'],
+      ['2026-03-31T16:00:00Z', '四月月初'],
+    ]) {
+      await page.clock.pauseAt(new Date(instant));
+      const status = await page.evaluate(
+        async (title) =>
+          (
+            await fetch('/api/admin/articles', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ title, channelId: 1, content: '月份边界验证' }),
+            })
+          ).status,
+        title,
+      );
+      expect(status).toBe(201);
+    }
+    // With a March–February window only the two boundary months have data.
+    await page.clock.setSystemTime(new Date('2027-02-01T10:00:00Z'));
+    await page.clock.resume();
+    await page.getByRole('link', { name: '数据看板', exact: true }).click();
+    const trend = page.getByRole('img', { name: /^文章新增趋势.*2026-03 2 篇/ });
+    const march = await chartPoint(trend, '2026-03', 2);
+    const may = await chartPoint(trend, '2026-05', 0);
+    const underMarch = await chartPoint(trend, '2026-03', 1);
+    await trend.hover({ position: underMarch });
+    await expect(trend.locator('canvas')).toHaveCSS('cursor', 'default');
+    await trend.click({ position: underMarch });
+    await expect(page).toHaveURL('/admin/dashboard');
+    await trend.hover({ position: may });
+    await expect(trend.getByText('2026-05', { exact: true })).toBeVisible();
+    await expect(trend.locator('canvas')).toHaveCSS('cursor', 'default');
+    await trend.click({ position: may });
+    await expect(page).toHaveURL('/admin/dashboard');
+    await trend.hover({ position: march });
+    await expect(trend.locator('canvas')).toHaveCSS('cursor', 'pointer');
+    await trend.click({ position: march });
+    const url = '/admin/articles?dateField=createdAt&startDate=2026-03-01&endDate=2026-03-31';
+    await expect(page).toHaveURL(url);
+    await expect(page.getByText('共 2 篇', { exact: true })).toBeVisible();
+    for (const title of ['三月月初', '三月月末'])
+      await expect(page.getByRole('link', { name: title })).toBeVisible();
+    await page.reload();
+    await expect(page.getByPlaceholder('开始日期')).toHaveValue('2026-03-01');
+    await expect(page.getByPlaceholder('结束日期')).toHaveValue('2026-03-31');
+    await page.goBack();
+    await expect(page).toHaveURL('/admin/dashboard');
+  });
 });

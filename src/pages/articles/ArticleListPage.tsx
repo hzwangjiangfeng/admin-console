@@ -35,6 +35,7 @@ import {
 } from '../../hooks/articles/useArticleMutations';
 import { useArticleListQuery } from '../../hooks/articles/useArticleQueries';
 import { useSessionActive } from '../../hooks/useSessionActive';
+import { articleToday } from '../../utils/articles/calendar';
 import { createArticlesCsv, getArticleExportFilename } from '../../utils/articles/exportCsv';
 import { normalizeArticleParams, serializeArticleParams } from '../../utils/articles/listParams';
 import { createArticleListState } from '../../utils/articles/navigation';
@@ -69,7 +70,7 @@ const DATE_PRESETS = [
 ].map(({ label, days }) => ({
   label,
   value: (): [Dayjs, Dayjs] => {
-    const today = dayjs().startOf('day');
+    const today = dayjs(articleToday());
     return [today.subtract(days - 1, 'day'), today];
   },
 }));
