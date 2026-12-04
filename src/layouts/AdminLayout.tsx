@@ -66,21 +66,22 @@ export default function AdminLayout() {
 
         {/* 导航菜单，折叠时通过悬停或聚焦图标查看菜单名称 */}
         <nav aria-label="后台导航" className={styles.nav}>
-          {navigation.map(({ to, label, path }) => (
-            <Tooltip
-              key={to}
-              placement="right"
-              title={collapsed ? label : undefined}
-              trigger={['hover', 'focus']}
-            >
-              <NavLink className={styles.navLink} to={to} aria-label={label}>
+          {navigation.map(({ to, label, path }) => {
+            const link = (
+              <NavLink key={to} className={styles.navLink} to={to} aria-label={label}>
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d={path} />
                 </svg>
                 {!collapsed && <span>{label}</span>}
               </NavLink>
-            </Tooltip>
-          ))}
+            );
+            if (!collapsed) return link;
+            return (
+              <Tooltip key={to} placement="right" title={label} trigger={['hover', 'focus']}>
+                {link}
+              </Tooltip>
+            );
+          })}
         </nav>
       </aside>
 
