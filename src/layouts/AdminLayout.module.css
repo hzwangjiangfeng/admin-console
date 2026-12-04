@@ -21,20 +21,24 @@
   margin-bottom: 42px;
 }
 .mark {
-  display: grid;
-  place-items: center;
   width: 36px;
   height: 36px;
   border-radius: 9px;
   background: #2563eb;
-  color: white;
-  font-size: 20px;
+}
+.mark path {
+  stroke: #2563eb;
+  stroke-width: 2;
+  stroke-linecap: round;
 }
 .nav {
   display: grid;
   gap: 6px;
 }
 .navLink {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   border-radius: 8px;
   padding: 13px 16px;
   color: #d4deef;
@@ -63,22 +67,40 @@
   max-width: 1440px;
   margin: auto;
 }
+.sidebar[data-collapsed='true'] {
+  width: 72px;
+  padding-inline: 10px;
+}
+.sidebar[data-collapsed='true'] .brand,
+.sidebar[data-collapsed='true'] .navLink {
+  justify-content: center;
+}
+.navLink svg,
+.toggle svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.toggle {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-right: 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #34445e;
+  cursor: pointer;
+}
+.toggle:hover {
+  background: #f0f3f8;
+}
 @media (max-width: 760px) {
-  .sidebar {
-    width: 72px;
-    padding: 20px 10px;
-  }
-  .brand > div {
-    display: none;
-  }
-  .brand {
-    justify-content: center;
-  }
-  .navLink {
-    text-align: center;
-    padding: 12px 3px;
-    font-size: 12px;
-  }
   .main {
     padding: 20px 14px;
   }
