@@ -1,14 +1,18 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router';
+import { AppProviders } from '../app/AppProviders';
+import { createAppQueryClient } from '../lib/queryClient';
 import AdminLayout from './AdminLayout';
 
 function renderLayout() {
   return render(
-    <MemoryRouter>
-      <AdminLayout />
-    </MemoryRouter>,
+    <AppProviders queryClient={createAppQueryClient()}>
+      <MemoryRouter>
+        <AdminLayout />
+      </MemoryRouter>
+    </AppProviders>,
   );
 }
 
@@ -36,4 +40,17 @@ it('can still toggle when browser storage is unavailable', async () => {
     'aria-expanded',
     'false',
   );
+});
+
+it('falls back to system for an invalid theme and keeps manual changes when saving fails', async () => {
+  vi.spyOn(Storage.prototype, 'getItem').mockReturnValue('invalid');
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('Storage unavailable', 'SecurityError');
+  });
+  const user = userEvent.setup();
+  renderLayout();
+  expect(screen.getByText('跟随系统')).toBeVisible();
+  await user.click(screen.getByRole('combobox', { name: '主题模式' }));
+  await user.click(await screen.findByText('深色模式'));
+  expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
 });

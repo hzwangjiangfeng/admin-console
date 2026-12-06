@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import { loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { PreferenceStorage } from './src/lib/PreferenceStorage.ts';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
@@ -29,6 +30,7 @@ export default defineConfig(({ mode }) => {
     },
   };
   return {
+    define: { 'import.meta.env.THEME_STORAGE_KEY': JSON.stringify(PreferenceStorage.theme.key) },
     plugins: [react(), ...(env.VITE_ENABLE_MOCK === 'true' ? [mockApiGuard] : [])],
     test: {
       environment: 'jsdom',

@@ -1,6 +1,8 @@
 import { useState, useSyncExternalStore } from 'react';
-import { Tooltip } from 'antd';
+import { Select, Tooltip } from 'antd';
 import { matchPath, NavLink, Outlet, useLocation } from 'react-router';
+import { useTheme, type ThemeMode } from '../hooks/useTheme';
+import { PreferenceStorage } from '../lib/PreferenceStorage';
 import styles from './AdminLayout.module.css';
 
 // 导航菜单配置
@@ -8,46 +10,39 @@ const navigation = [
   { to: '/admin/dashboard', label: '数据看板', path: 'M3 3v18h18 M8 16v-4 M13 16V7 M18 16v-6' },
   { to: '/admin/articles', label: '文章管理', path: 'M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5' },
 ];
-// 用户偏好存储的 localStorage 键名
-const preferenceKey = 'admin-console.sidebar.desktopCollapsed';
-// 创建窄屏媒体查询，视口宽度小于等于 760px 时，narrowScreen.matches 为 true，否则为 false
+
+// 监听屏幕宽度：视口宽度小于等于 760px 时，narrowScreen.matches 为 true，否则为 false
 const narrowScreen = window.matchMedia('(max-width: 760px)');
-// 订阅媒体查询的结果变化
+// 订阅窄屏媒体查询的结果变化
 function subscribe(callback: () => void) {
-  // 监听媒体查询的结果变化：当 narrowScreen.matches 的结果发生变化时，浏览器会自动执行 callback
+  // 监听窄屏媒体查询的结果变化：当 narrowScreen.matches 的结果发生变化时，浏览器会自动执行 callback
   narrowScreen.addEventListener('change', callback);
   // 返回取消订阅函数：当组件卸载或需要重新订阅时，React 会调用该函数
   return () => narrowScreen.removeEventListener('change', callback);
 }
 
 export default function AdminLayout() {
-  // 保存桌面端侧边栏是否折叠，并从 localStorage 中读取用户偏好
-  const [desktopCollapsed, setDesktopCollapsed] = useState(() => {
-    try {
-      return localStorage.getItem(preferenceKey) === 'true';
-    } catch {
-      return false;
-    }
-  });
-  // 切换桌面端侧边栏折叠状态，并保存用户偏好
-  function toggleSidebar() {
-    setDesktopCollapsed(!desktopCollapsed);
-    // 为什么需要 try...catch？浏览器可能会禁止本地存储访问
-    try {
-      localStorage.setItem(preferenceKey, String(!desktopCollapsed));
-    } catch {
-      /* empty */
-    }
-  }
-
-  // 是否为小屏幕
-  const isSmallScreen = useSyncExternalStore(subscribe, () => narrowScreen.matches);
-  // 侧边栏最终折叠状态：窄屏强制折叠，桌面端尊重用户偏好
-  const collapsed = isSmallScreen || desktopCollapsed;
+  // 读取共享的主题状态
+  const { mode, selectMode } = useTheme();
 
   // 找到当前路由对应的导航菜单项
   const { pathname } = useLocation();
   const currentSection = navigation.find(({ to }) => matchPath({ path: to, end: false }, pathname));
+
+  // 桌面端侧边栏是否折叠：从 localStorage 中读取用户偏好
+  const [desktopCollapsed, setDesktopCollapsed] = useState(
+    () => PreferenceStorage.desktopCollapsed.read() === 'true',
+  );
+  // 切换桌面端侧边栏折叠状态，并保存用户偏好
+  function toggleSidebar() {
+    const next = !desktopCollapsed;
+    setDesktopCollapsed(next);
+    PreferenceStorage.desktopCollapsed.write(String(next));
+  }
+  // 是否为窄屏：通过 useSyncExternalStore 订阅窄屏媒体查询的结果变化
+  const isSmallScreen = useSyncExternalStore(subscribe, () => narrowScreen.matches);
+  // 侧边栏最终折叠状态：窄屏强制折叠，桌面端尊重用户偏好
+  const collapsed = isSmallScreen || desktopCollapsed;
 
   /* 渲染组件数据 */
   return (
@@ -106,6 +101,18 @@ export default function AdminLayout() {
             </button>
           )}
           <span>工作空间{currentSection && ` / ${currentSection.label}`}</span>
+          <Select<ThemeMode>
+            id="admin-theme-mode"
+            className={styles.themeSelect}
+            aria-label="主题模式"
+            value={mode}
+            onChange={selectMode}
+            options={[
+              { value: 'system', label: '跟随系统' },
+              { value: 'light', label: '浅色模式' },
+              { value: 'dark', label: '深色模式' },
+            ]}
+          />
         </header>
 
         {/* 主内容区，显示演示模式提示并渲染当前子路由页面 */}

@@ -43,6 +43,7 @@ test('shows article aggregates and refreshes the dashboard after publishing from
   const chart = page.getByRole('img', { name: /^文章新增趋势/ });
   const desktopWidth = await chart.evaluate((element) => element.clientWidth);
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole('complementary')).toHaveAttribute('data-collapsed', 'true');
   await expect
     .poll(() => chart.evaluate((element) => element.clientWidth))
     .toBeLessThan(desktopWidth);
@@ -106,6 +107,19 @@ test.describe('chart drill-down', () => {
   test('opens status and channel details from the canvas', async ({ page }) => {
     await page.goto('/admin/dashboard');
     const pie = page.getByRole('img', { name: /^文章状态分布/ });
+    await expect(pie.locator('canvas')).toBeVisible();
+    await page.getByRole('combobox', { name: '主题模式' }).click();
+    await page.getByText('深色模式', { exact: true }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect
+      .poll(() =>
+        pie.evaluate(async (element) => {
+          const modulePath = '/@id/echarts/core';
+          const { getInstanceByDom }: typeof import('echarts/core') = await import(modulePath);
+          return getInstanceByDom(element as HTMLElement)?.getOption().darkMode;
+        }),
+      )
+      .toBe(true);
     const { width, height } = await pie.evaluate((el) => ({
       width: el.clientWidth,
       height: el.clientHeight,

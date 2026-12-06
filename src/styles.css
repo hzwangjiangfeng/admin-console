@@ -1,9 +1,33 @@
+@import 'antd/dist/reset.css';
+
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#f5f7fb, #141923);
+  --surface: light-dark(#fff, #1d2635);
+  --subtle: light-dark(#f6f8fb, #263246);
+  --text: light-dark(#17243b, #e2e8f0);
+  --secondary: light-dark(#56667d, #b6c3d5);
+  --muted: light-dark(#66758a, #a4b3c8);
+  --border: light-dark(#e6ebf3, #374458);
+  --accent: light-dark(#2563eb, #80adff);
+  --published: light-dark(#15805c, #5dd5a8);
+  --draft: light-dark(#61748f, #a5b6cf);
+  --archived: light-dark(#ac6212, #f5ae61);
+  background: var(--page);
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
 * {
   box-sizing: border-box;
 }
 body {
+  background: var(--page);
   margin: 0;
-  color: #17243b;
+  color: var(--text);
   font-family:
     Inter,
     -apple-system,
@@ -28,6 +52,6 @@ textarea {
   font: inherit;
 }
 :focus-visible {
-  outline: 2px solid #2563eb;
+  outline: 2px solid var(--accent);
   outline-offset: 3px;
 }

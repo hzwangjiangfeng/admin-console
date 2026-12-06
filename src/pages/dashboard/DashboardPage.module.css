@@ -14,9 +14,9 @@
 .metric,
 .panel {
   min-width: 0;
-  border: 1px solid #e6ebf3;
+  border: 1px solid var(--border);
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface);
   box-shadow: 0 3px 16px #12284b03;
 }
 .metric {
@@ -25,27 +25,27 @@
   align-items: center;
   gap: 8px;
   padding: 18px 20px;
-  color: #17243b;
+  color: var(--text);
 }
 .metric:hover {
   border-color: var(--metric-accent);
 }
 .total {
-  --metric-accent: #2563eb;
+  --metric-accent: var(--accent);
 }
 .published {
-  --metric-accent: #15805c;
+  --metric-accent: var(--published);
 }
 .draft {
-  --metric-accent: #61748f;
+  --metric-accent: var(--draft);
 }
 .archived {
-  --metric-accent: #ac6212;
+  --metric-accent: var(--archived);
 }
 .metricLabel {
   grid-column: 1 / -1;
   font-size: 14px;
-  color: #56667d;
+  color: var(--secondary);
 }
 .metricValue {
   font-size: clamp(22px, 3vw, 36px);
@@ -55,7 +55,7 @@
 }
 .metricArrow {
   font-size: 24px;
-  color: #66758a;
+  color: var(--muted);
 }
 .charts {
   display: grid;
@@ -73,7 +73,7 @@
 }
 .caption,
 .chartEmpty {
-  color: #56667d;
+  color: var(--secondary);
   font-size: 13px;
 }
 .caption {

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { App as AntdApp, ConfigProvider } from 'antd';
-import zhCN from 'antd/locale/zh_CN';
+import { App as AntdApp } from 'antd';
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
+import { ThemeProvider } from './ThemeProvider';
 
 export function AppProviders({
   children,
@@ -14,20 +14,10 @@ export function AppProviders({
   return (
     // 查询客户端
     <QueryClientProvider client={queryClient}>
-      {/* 统一设置 Ant Design 主题和语言 */}
-      <ConfigProvider
-        locale={zhCN}
-        theme={{
-          token: {
-            colorPrimary: '#2563eb',
-            borderRadius: 8,
-            fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-          },
-        }}
-      >
+      <ThemeProvider>
         {/* 提供消息和通知，页面可通过 App.useApp() 使用 */}
         <AntdApp>{children}</AntdApp>
-      </ConfigProvider>
+      </ThemeProvider>
     </QueryClientProvider>
   );
 }

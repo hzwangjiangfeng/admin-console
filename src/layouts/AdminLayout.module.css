@@ -1,7 +1,7 @@
 .shell {
   display: flex;
   min-height: 100vh;
-  background: #f5f7fb;
+  background: var(--page);
 }
 .sidebar {
   width: 224px;
@@ -54,12 +54,12 @@
 }
 .header {
   height: 70px;
-  background: white;
-  border-bottom: 1px solid #e8edf5;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
   padding: 0 36px;
   display: flex;
   align-items: center;
-  color: #66758a;
+  color: var(--muted);
   font-size: 13px;
 }
 .main {
@@ -94,11 +94,11 @@
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: #34445e;
+  color: var(--secondary);
   cursor: pointer;
 }
 .toggle:hover {
-  background: #f0f3f8;
+  background: var(--subtle);
 }
 @media (max-width: 760px) {
   .main {
@@ -107,4 +107,9 @@
   .header {
     padding: 0 18px;
   }
+}
+
+.themeSelect {
+  margin-inline-start: auto;
+  min-width: 100px;
 }

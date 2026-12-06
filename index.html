@@ -4,6 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0f172a" />
+    <script>
+      // 在应用和 Mock 服务启动前应用已保存的偏好
+      try {
+        const mode = localStorage.getItem('%THEME_STORAGE_KEY%');
+        if (mode === 'light' || mode === 'dark') document.documentElement.dataset.theme = mode;
+      } catch {
+        // 存储不可用时由浏览器跟随系统配色
+      }
+    </script>
+    <link rel="stylesheet" href="/src/styles.css" />
     <title>管理后台</title>
   </head>
 

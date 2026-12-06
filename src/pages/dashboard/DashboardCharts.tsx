@@ -28,6 +28,7 @@ import { CanvasRenderer } from 'echarts/renderers';
 import { ARTICLE_STATUS_LABELS } from '../../constants/articleStatuses';
 import { getChannelName } from '../../constants/channels';
 import type { ArticleStats } from '../../types/articles';
+import { useTheme } from '../../hooks/useTheme';
 import styles from './DashboardPage.module.css';
 
 // 注册 ECharts 组件
@@ -50,7 +51,10 @@ type ChartOption = ComposeOption<
   | TooltipComponentOption
 >;
 
-const STATUS_COLORS = { published: '#15805c', draft: '#61748f', archived: '#d68426' } as const;
+const STATUS_COLORS = {
+  dark: { published: '#5dd5a8', draft: '#a5b6cf', archived: '#f5ae61' },
+  light: { published: '#15805c', draft: '#61748f', archived: '#d68426' },
+} as const;
 
 // 判断点击事件是否为可钻取的数据项：必须是系列数据项，且数值大于 0
 function isDrillDownItem(event: ECElementEvent) {
@@ -72,6 +76,7 @@ function Chart({
   option: ChartOption;
   onChartClick?: (index: number) => void;
 }) {
+  const { resolvedTheme } = useTheme();
   // 保存图表容器的 DOM 引用，对应后面的 <div ref={container} />
   const container = useRef<HTMLDivElement>(null);
   // 保存 ECharts 图表实例的引用，对应后面的 instance.current = chart 和 instance.current?.setOption(option)
@@ -117,8 +122,12 @@ function Chart({
 
   // 当 option 发生变化时，更新图表配置
   useEffect(() => {
-    instance.current?.setOption(option);
+    instance.current?.setOption({ ...option, backgroundColor: 'transparent' });
   }, [option]);
+
+  useEffect(() => {
+    instance.current?.setTheme(resolvedTheme === 'dark' ? 'dark' : 'default');
+  }, [resolvedTheme]);
 
   return (
     <div
@@ -131,13 +140,15 @@ function Chart({
 }
 
 export default function DashboardCharts({ stats }: { stats: ArticleStats }) {
+  const { resolvedTheme } = useTheme();
+  const seriesColor = resolvedTheme === 'dark' ? '#80adff' : '#2563eb';
   /* 数据转换 */
   // 转换文章状态数据
   const statuses = (['published', 'draft', 'archived'] as const).map((status) => ({
     name: ARTICLE_STATUS_LABELS[status],
     value: stats[status],
     href: `/admin/articles?status=${status}`,
-    itemStyle: { color: STATUS_COLORS[status] },
+    itemStyle: { color: STATUS_COLORS[resolvedTheme][status] },
   }));
   // 转换频道数据
   const channels = stats.byChannel.map(({ channelId, count }) => ({
@@ -222,7 +233,7 @@ export default function DashboardCharts({ stats }: { stats: ArticleStats }) {
                     data: channels, // 数据项数组，每个数据项对应一个频道的文章数量
                     barMaxWidth: 42, // 柱子最大宽度
                     label: { show: true, position: 'top' }, // 显示柱子顶部的数值标签
-                    itemStyle: { color: '#2563eb', borderRadius: [5, 5, 0, 0] }, // 柱子颜色和圆角
+                    itemStyle: { color: seriesColor, borderRadius: [5, 5, 0, 0] }, // 柱子颜色和圆角
                   },
                 ],
               }}
@@ -259,7 +270,7 @@ export default function DashboardCharts({ stats }: { stats: ArticleStats }) {
                     symbolSize: 9,
                     showAllSymbol: true,
                     data: months, // 数据项数组，每个数据项对应一个月份的新增文章数量
-                    itemStyle: { color: '#2563eb' }, // 折线颜色
+                    itemStyle: { color: seriesColor }, // 折线颜色
                     areaStyle: { opacity: 0.09 }, // 区域填充样式，形成面积图
                   },
                 ],
