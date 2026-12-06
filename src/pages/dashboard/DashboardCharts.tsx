@@ -76,6 +76,7 @@ function Chart({
   option: ChartOption;
   onChartClick?: (index: number) => void;
 }) {
+  // 最终主题模式
   const { resolvedTheme } = useTheme();
   // 保存图表容器的 DOM 引用，对应后面的 <div ref={container} />
   const container = useRef<HTMLDivElement>(null);
@@ -125,8 +126,13 @@ function Chart({
     instance.current?.setOption({ ...option, backgroundColor: 'transparent' });
   }, [option]);
 
+  // 当 resolvedTheme 发生变化时，更新图表主题
   useEffect(() => {
-    instance.current?.setTheme(resolvedTheme === 'dark' ? 'dark' : 'default');
+    const chart = instance.current;
+    if (!chart) return;
+    chart.setTheme(resolvedTheme === 'dark' ? 'dark' : 'default');
+    // 读取浏览器解析后的强调色，供 ECharts 绘制柱子和折线。
+    chart.setOption({ color: [getComputedStyle(chart.getDom()).color] });
   }, [resolvedTheme]);
 
   return (
@@ -141,7 +147,7 @@ function Chart({
 
 export default function DashboardCharts({ stats }: { stats: ArticleStats }) {
   const { resolvedTheme } = useTheme();
-  const seriesColor = resolvedTheme === 'dark' ? '#80adff' : '#2563eb';
+
   /* 数据转换 */
   // 转换文章状态数据
   const statuses = (['published', 'draft', 'archived'] as const).map((status) => ({
@@ -233,7 +239,7 @@ export default function DashboardCharts({ stats }: { stats: ArticleStats }) {
                     data: channels, // 数据项数组，每个数据项对应一个频道的文章数量
                     barMaxWidth: 42, // 柱子最大宽度
                     label: { show: true, position: 'top' }, // 显示柱子顶部的数值标签
-                    itemStyle: { color: seriesColor, borderRadius: [5, 5, 0, 0] }, // 柱子颜色和圆角
+                    itemStyle: { borderRadius: [5, 5, 0, 0] }, // 柱子圆角
                   },
                 ],
               }}
@@ -270,7 +276,6 @@ export default function DashboardCharts({ stats }: { stats: ArticleStats }) {
                     symbolSize: 9,
                     showAllSymbol: true,
                     data: months, // 数据项数组，每个数据项对应一个月份的新增文章数量
-                    itemStyle: { color: seriesColor }, // 折线颜色
                     areaStyle: { opacity: 0.09 }, // 区域填充样式，形成面积图
                   },
                 ],

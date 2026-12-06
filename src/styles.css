@@ -1,7 +1,7 @@
 @import 'antd/dist/reset.css';
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light dark; /* 这里同时支持浅色和深色 */
   --page: light-dark(#f5f7fb, #141923);
   --surface: light-dark(#fff, #1d2635);
   --subtle: light-dark(#f6f8fb, #263246);

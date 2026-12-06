@@ -79,6 +79,9 @@
 .caption {
   margin: 7px 0 0;
 }
+.chart {
+  color: var(--accent);
+}
 .chart,
 .chartEmpty {
   height: 230px;
