@@ -1,5 +1,5 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { renderApp } from '../../test/renderApp';
 import { server } from '../../test/server';
@@ -7,6 +7,7 @@ import { createAppQueryClient } from '../../lib/queryClient';
 import { articleKeys } from '../../hooks/articles/articleKeys';
 import { resetArticleStore } from '../../mocks/data/articles';
 import { makeArticle } from '../../test/fixtures';
+import { PreferenceStorage } from '../../lib/PreferenceStorage';
 import { DEFAULT_ARTICLE_PARAMS } from '../../utils/articles/listParams';
 
 it('applies status only on query, preserves it on navigation, and clears it on reset', async () => {
@@ -813,4 +814,27 @@ it('disables duplicate confirmation while DELETE is pending', async () => {
     await pending;
   });
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+});
+
+it.each(['{', '{}'])('shows all columns for malformed preferences (%s)', async (raw) => {
+  vi.spyOn(PreferenceStorage.articleHiddenColumns, 'read').mockReturnValue(raw);
+  renderApp('/admin/articles');
+  await screen.findByRole('columnheader', { name: '文章标题' });
+  expect(screen.getAllByRole('columnheader')).toHaveLength(7);
+});
+
+it('retains only supported optional columns from a saved preference', async () => {
+  vi.spyOn(PreferenceStorage.articleHiddenColumns, 'read').mockReturnValue(
+    JSON.stringify(['updatedAt', 'updatedAt', 'obsolete', 'title', 'actions', 123]),
+  );
+  const write = vi
+    .spyOn(PreferenceStorage.articleHiddenColumns, 'write')
+    .mockImplementation(() => {});
+  const { user } = renderApp('/admin/articles');
+  await screen.findByRole('columnheader', { name: '文章标题' });
+  expect(screen.getByRole('columnheader', { name: '操作' })).toBeVisible();
+  expect(screen.queryByRole('columnheader', { name: /更新时间/ })).toBeNull();
+  await user.click(screen.getByRole('button', { name: '列设置' }));
+  await user.click(screen.getByRole('checkbox', { name: '状态' }));
+  expect(write).toHaveBeenCalledWith(JSON.stringify(['updatedAt', 'status']));
 });

@@ -1,5 +1,8 @@
 export class PreferenceStorage {
   static readonly theme = new PreferenceStorage('admin-console.theme');
+  static readonly articleHiddenColumns = new PreferenceStorage(
+    'admin-console.articles.hiddenColumns',
+  );
   static readonly desktopCollapsed = new PreferenceStorage(
     'admin-console.sidebar.desktopCollapsed',
   );

@@ -14,6 +14,12 @@ test('downloads selected and all matching articles without changing the list', a
   const keyword = page.getByRole('textbox', { name: '标题关键词' });
   await keyword.fill('未提交的关键词');
 
+  const settings = page.getByRole('button', { name: '列设置' });
+  await settings.click();
+  await page.getByRole('checkbox', { name: '所属频道' }).uncheck();
+  await expect(page.getByRole('columnheader', { name: '所属频道' })).toHaveCount(0);
+  await settings.click();
+
   const exportButton = page.getByRole('button', { name: '导出 CSV' });
   await exportButton.click();
   const selectedDownload = page.waitForEvent('download');

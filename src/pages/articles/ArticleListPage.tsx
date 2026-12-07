@@ -5,11 +5,13 @@ import {
   App,
   Button,
   Card,
+  Checkbox,
   DatePicker,
   Dropdown,
   Form,
   Input,
   Modal,
+  Popover,
   Select,
   Space,
   Table,
@@ -35,6 +37,7 @@ import {
 } from '../../hooks/articles/useArticleMutations';
 import { useArticleListQuery } from '../../hooks/articles/useArticleQueries';
 import { useSessionActive } from '../../hooks/useSessionActive';
+import { PreferenceStorage } from '../../lib/PreferenceStorage';
 import { articleToday } from '../../utils/articles/calendar';
 import { createArticlesCsv, getArticleExportFilename } from '../../utils/articles/exportCsv';
 import { normalizeArticleParams, serializeArticleParams } from '../../utils/articles/listParams';
@@ -48,6 +51,7 @@ import type {
 } from '../../types/articles';
 import styles from './ArticlePages.module.css';
 
+/* 批量操作 */
 const BATCH_ACTIONS = ['publish', 'archive', 'delete'] as const;
 type BatchAction = (typeof BATCH_ACTIONS)[number];
 const BATCH_ACTION_TEXT = {
@@ -56,8 +60,20 @@ const BATCH_ACTION_TEXT = {
   delete: { label: '删除', hint: '已发布文章请先下架' },
 } satisfies Record<BatchAction, { label: string; hint: string }>;
 const BATCH_TARGET_STATUS = { publish: 'published', archive: 'archived' } as const;
+
+/* CSV 导出限制 */
 const MAX_EXPORT_ROWS = 1000;
 const EXPORT_LIMIT_MESSAGE = `单次最多导出 ${MAX_EXPORT_ROWS} 篇文章，请缩小筛选范围`;
+
+/* 筛选表单与日期选项 */
+interface FilterValues {
+  keyword: string;
+  channelId?: number;
+  status?: ArticleStatus;
+  dateField: ArticleDateField;
+  dates: [string, string] | null;
+}
+
 const DATE_FORMAT = 'YYYY-MM-DD';
 const DATE_FIELD_OPTIONS = [
   { value: 'createdAt', label: '创建时间' },
@@ -75,13 +91,16 @@ const DATE_PRESETS = [
   },
 }));
 
-interface FilterValues {
-  keyword: string;
-  channelId?: number;
-  status?: ArticleStatus;
-  dateField: ArticleDateField;
-  dates: [string, string] | null;
-}
+/* 表格列显示和隐藏 */
+// 定义可选列
+const OPTIONAL_COLUMNS = {
+  channelId: '所属频道',
+  status: '状态',
+  createdAt: '创建时间',
+  updatedAt: '更新时间',
+};
+// 获取一个对象的所有属性名，并返回一个数组
+const optionalColumnKeys = Object.keys(OPTIONAL_COLUMNS);
 
 export default function ArticleListPage() {
   /* 列表查询：按 URL 中的筛选、排序和分页条件加载文章 */
@@ -372,6 +391,23 @@ export default function ArticleListPage() {
     }
   }
 
+  /* 表格列显示和隐藏 */
+  // 隐藏列：从 localStorage 中读取
+  const [hiddenColumns, setHiddenColumns] = useState<string[]>(() => {
+    try {
+      const saved: unknown = JSON.parse(PreferenceStorage.articleHiddenColumns.read() ?? '[]');
+      // 滤掉不存在的列名
+      return Array.isArray(saved) ? optionalColumnKeys.filter((key) => saved.includes(key)) : [];
+    } catch {
+      return [];
+    }
+  });
+  // 保存隐藏列：同时保存到 useState 和 localStorage
+  function saveHiddenColumns(keys: string[]) {
+    setHiddenColumns(keys);
+    PreferenceStorage.articleHiddenColumns.write(JSON.stringify(keys));
+  }
+
   /* 定义表格列 */
   const columns: TableProps<ArticleListItem>['columns'] = [
     {
@@ -384,20 +420,23 @@ export default function ArticleListPage() {
       ),
     },
     {
-      title: '所属频道',
+      title: OPTIONAL_COLUMNS.channelId,
       dataIndex: 'channelId',
+      hidden: hiddenColumns.includes('channelId'),
       width: 130,
       render: (id: number) => <Tag color="blue">{getChannelName(id)}</Tag>,
     },
     {
-      title: '状态',
+      title: OPTIONAL_COLUMNS.status,
       dataIndex: 'status',
+      hidden: hiddenColumns.includes('status'),
       width: 110,
       render: (status: ArticleStatus) => <ArticleStatusTag status={status} />,
     },
     {
-      title: '创建时间',
+      title: OPTIONAL_COLUMNS.createdAt,
       dataIndex: 'createdAt',
+      hidden: hiddenColumns.includes('createdAt'),
       width: 210,
       sorter: true,
       sortOrder:
@@ -405,8 +444,9 @@ export default function ArticleListPage() {
       render: (value: string) => new Date(value).toLocaleString('zh-CN', { hour12: false }),
     },
     {
-      title: '更新时间',
+      title: OPTIONAL_COLUMNS.updatedAt,
       dataIndex: 'updatedAt',
+      hidden: hiddenColumns.includes('updatedAt'),
       width: 210,
       sorter: true,
       sortOrder:
@@ -453,6 +493,13 @@ export default function ArticleListPage() {
       ),
     },
   ];
+
+  // 为行选择框和自适应的标题列预留 220px，再加上其余可见列的宽度。
+  const scrollWidth = columns.reduce(
+    (width, column) =>
+      width + (!column.hidden && typeof column.width === 'number' ? column.width : 0),
+    220,
+  );
 
   /* 渲染组件数据 */
   return (
@@ -597,6 +644,47 @@ export default function ArticleListPage() {
                 导出 CSV
               </Button>
             </Dropdown>
+            <Popover
+              trigger="click"
+              placement="bottomRight"
+              destroyOnHidden
+              getPopupContainer={(trigger) => trigger.parentElement!}
+              title="显示列"
+              content={
+                <div className={styles.columnSettings}>
+                  <Checkbox checked disabled>
+                    文章标题（必选）
+                  </Checkbox>
+                  {Object.entries(OPTIONAL_COLUMNS).map(([key, label]) => (
+                    <Checkbox
+                      key={key}
+                      checked={!hiddenColumns.includes(key)}
+                      onChange={(event) =>
+                        saveHiddenColumns(
+                          event.target.checked
+                            ? hiddenColumns.filter((item) => item !== key)
+                            : [...hiddenColumns, key],
+                        )
+                      }
+                    >
+                      {label}
+                    </Checkbox>
+                  ))}
+                  <Checkbox checked disabled>
+                    操作（必选）
+                  </Checkbox>
+                  <Button
+                    size="small"
+                    disabled={!hiddenColumns.length}
+                    onClick={() => saveHiddenColumns([])}
+                  >
+                    恢复默认
+                  </Button>
+                </div>
+              }
+            >
+              <Button>列设置</Button>
+            </Popover>
           </Space>
         </div>
         {/* 批量操作栏：当前页至少有一篇文章被勾选时才显示 */}
@@ -667,7 +755,7 @@ export default function ArticleListPage() {
           loading={query.isPending}
           locale={{ emptyText: '暂无文章' }}
           sortDirections={['ascend', 'descend', 'ascend']}
-          scroll={{ x: 1160 }}
+          scroll={{ x: scrollWidth }}
           pagination={{
             current: params.page,
             pageSize: params.pageSize,
