@@ -5,5 +5,5 @@ export const articleKeys = {
   list: (params: ArticleListParams) => ['articles', 'list', params] as const,
   stats: () => ['articles', 'stats'] as const,
   details: () => ['articles', 'detail'] as const,
-  detail: (id: number) => ['articles', 'detail', id] as const,
+  detail: (id: number | null) => ['articles', 'detail', id] as const,
 };

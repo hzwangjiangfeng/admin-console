@@ -46,7 +46,7 @@ test('applies date presets only on query and keeps the selected dates through so
   await expect(start).toHaveValue('2026-02-01');
   await expect(end).toHaveValue('2026-02-01');
 
-  await page.getByRole('link', { name: '详情', exact: true }).click();
+  await page.getByRole('link', { name: 'Vue 笔记 02', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Vue 笔记 02' })).toBeVisible();
   await page.getByRole('button', { name: '返回列表', exact: true }).click();
   await expect(page).toHaveURL(filteredUrl);

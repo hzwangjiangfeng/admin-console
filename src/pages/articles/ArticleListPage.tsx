@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import {
   Alert,
@@ -22,6 +22,7 @@ import type { TableProps } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import 'dayjs/locale/zh-cn';
 import { getArticles } from '../../api/articles.api';
+import ArticlePreviewDrawer from '../../components/articles/ArticlePreviewDrawer';
 import ArticleStatusTag from '../../components/articles/ArticleStatusTag';
 import {
   ARTICLE_STATUS_NEXT,
@@ -165,6 +166,12 @@ export default function ArticleListPage() {
     });
     setSearch(new URLSearchParams(), { flushSync: true });
   }
+
+  /* 文章预览 */
+  // 正在预览的文章 ID
+  const [previewId, setPreviewId] = useState<number | null>(null);
+  // 记住用户点击的按钮，以便在关闭预览抽屉后把焦点返回到原来的按钮上
+  const previewTrigger = useRef<HTMLElement | null>(null);
 
   /* 删除文章 */
   // 控制弹窗展示，null 表示不显示弹窗，非 null 表示打开弹窗并记录删除目标
@@ -459,9 +466,18 @@ export default function ArticleListPage() {
       width: 280,
       render: (_, row) => (
         <Space>
-          <Link to={`/admin/articles/${row.id}`} state={from}>
-            详情
-          </Link>
+          <Button
+            type="link"
+            aria-haspopup="dialog"
+            style={{ paddingInline: 0 }}
+            onClick={(event) => {
+              // 保存当前绑定点击事件的 DOM 元素，也就是预览按钮
+              previewTrigger.current = event.currentTarget;
+              setPreviewId(row.id);
+            }}
+          >
+            预览
+          </Button>
           <Link to={`/admin/articles/${row.id}/edit`} state={from}>
             编辑
           </Link>
@@ -782,6 +798,16 @@ export default function ArticleListPage() {
           }}
         />
       </Card>
+
+      {/* 预览抽屉 */}
+      <ArticlePreviewDrawer
+        id={previewId}
+        listState={from}
+        onClose={() => setPreviewId(null)}
+        // 在抽屉关闭动画结束后，把键盘焦点还给打开抽屉的那个预览按钮
+        // preventScroll: true 让按钮获得焦点时，尽量不让浏览器因此滚动页面
+        onAfterClose={() => previewTrigger.current?.focus({ preventScroll: true })}
+      />
 
       {/* 删除确认弹窗：确认、取消和失败提示 */}
       <Modal

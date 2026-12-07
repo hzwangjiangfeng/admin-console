@@ -19,7 +19,7 @@ test('list, detail, explicit return and browser history preserve submitted filte
     path: '.superpowers/sdd/2026-11-17-article-admin-implementation/screenshots/article-list.png',
     fullPage: true,
   });
-  await page.getByRole('link', { name: '详情', exact: true }).first().click();
+  await page.getByRole('link', { name: 'React 实践 25', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'React 实践 25' })).toBeVisible();
   await page.getByRole('button', { name: '返回列表', exact: true }).click();
   await expect(page).toHaveURL(`http://127.0.0.1:5173${source}`);
@@ -29,6 +29,50 @@ test('list, detail, explicit return and browser history preserve submitted filte
   await page.goBack();
   await expect(page).toHaveURL(`http://127.0.0.1:5173${source}`);
   await expect(page.getByRole('textbox', { name: '标题关键词' })).toHaveValue('React');
+});
+test('closes article preview with Escape or the mask and restores focus', async ({ page }) => {
+  const source = '/admin/articles?page=2&pageSize=5&keyword=React&sortOrder=desc';
+  await page.goto(source);
+  const row = page
+    .getByRole('row')
+    .filter({ has: page.getByRole('link', { name: 'React 实践 25' }) });
+  const preview = row.getByRole('button', { name: '预览' });
+  const selection = row.getByRole('checkbox');
+  const drawer = page.getByRole('dialog', { name: '文章预览' });
+
+  await selection.check();
+  await preview.click();
+  await expect(drawer.getByRole('heading', { name: 'React 实践 25' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
+  await expect(preview).toBeFocused();
+  await expect(selection).toBeChecked();
+
+  await preview.click();
+  await expect(drawer).toBeVisible();
+  const body = drawer.getByRole('article');
+  await expect(body).toBeVisible();
+  const bodyBox = (await body.boundingBox())!;
+  for (const [name, style] of [
+    ['查看完整详情', 'ant-btn-default'],
+    ['编辑文章', 'ant-btn-primary'],
+  ]) {
+    const action = drawer.getByRole('button', { name });
+    await expect(action).toBeVisible();
+    await expect(action).toHaveClass(new RegExp(`\\b${style}\\b`));
+    expect((await action.boundingBox())!.y).toBeGreaterThan(bodyBox.y + bodyBox.height);
+  }
+  await page.locator('.ant-drawer-mask').click({ position: { x: 30, y: 40 } });
+  await expect(drawer).toBeHidden();
+  await expect(preview).toBeFocused();
+  await expect(selection).toBeChecked();
+  await expect(page).toHaveURL(source);
+
+  await preview.click();
+  await drawer.getByRole('button', { name: '编辑文章' }).click();
+  await expect(page).toHaveURL('/admin/articles/25/edit');
+  await page.getByRole('button', { name: '返回列表', exact: true }).click();
+  await expect(page).toHaveURL(source);
 });
 test('create returns to default list then opens the created article', async ({ page }) => {
   await page.goto('/admin/articles');

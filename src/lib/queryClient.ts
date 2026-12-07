@@ -11,7 +11,7 @@ export function createAppQueryClient(config: QueryClientConfig = {}) {
         retry: (failureCount, error) =>
           !(
             error instanceof ApiError &&
-            ['INVALID_RESPONSE', 'MOCK_NOT_INTERCEPTED'].includes(error.code)
+            ['INVALID_RESPONSE', 'MOCK_NOT_INTERCEPTED', 'ARTICLE_NOT_FOUND'].includes(error.code)
           ) && failureCount < 3,
         ...config.defaultOptions?.queries,
       },

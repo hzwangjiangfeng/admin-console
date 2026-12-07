@@ -1,16 +1,16 @@
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { Alert, Button, Card, Skeleton, Tag } from 'antd';
 import ArticleStatusTag from '../../components/articles/ArticleStatusTag';
+import { getChannelName } from '../../constants/channels';
 import { parseArticleId } from '../../utils/articles/listParams';
 import { getArticleListReturnTo } from '../../utils/articles/navigation';
 import { useArticleDetailQuery } from '../../hooks/articles/useArticleQueries';
-import { getChannelName } from '../../constants/channels';
 import styles from './ArticlePages.module.css';
 
 /* 文章详情页组件 */
 export default function ArticleDetailPage() {
   const id = parseArticleId(useParams().id);
-  return id === null ? <InvalidArticle /> : <ArticleDetailContent id={id} />;
+  return id === null ? <InvalidArticle /> : <ArticleDetailSession id={id} />;
 }
 
 /* 文章不存在或无效时的提示页面 */
@@ -31,7 +31,7 @@ function InvalidArticle() {
 }
 
 /* 文章详情内容组件 */
-function ArticleDetailContent({ id }: { id: number }) {
+function ArticleDetailSession({ id }: { id: number }) {
   const navigate = useNavigate();
   const location = useLocation();
   // 返回列表按钮，location.state 用于获取进入当前页面时携带的路由状态
@@ -43,6 +43,7 @@ function ArticleDetailContent({ id }: { id: number }) {
 
   // 获取文章详情数据
   const query = useArticleDetailQuery(id);
+  const article = query.data;
   if (query.error?.status === 404)
     return (
       <div className={styles.errorPage}>
@@ -58,7 +59,7 @@ function ArticleDetailContent({ id }: { id: number }) {
       <div className={styles.pageHeader}>
         <div>
           <div className={styles.eyebrow}>ARTICLE DETAIL</div>
-          <h1>{query.data?.title ?? '文章详情'}</h1>
+          <h1>{article?.title ?? '文章详情'}</h1>
         </div>
         {back}
       </div>
@@ -82,19 +83,19 @@ function ArticleDetailContent({ id }: { id: number }) {
         {query.isPending ? (
           <Skeleton active />
         ) : (
-          query.data && (
+          article && (
             <>
-              {/* 文章信息：所属频道、状态和创建时间 */}
               <div className={styles.detailMeta}>
-                <Tag color="blue">{getChannelName(query.data.channelId)}</Tag>
-                <ArticleStatusTag status={query.data.status} />
+                <Tag color="blue">{getChannelName(article.channelId)}</Tag>
+                <ArticleStatusTag status={article.status} />
                 <span>
-                  创建于 {new Date(query.data.createdAt).toLocaleString('zh-CN', { hour12: false })}
+                  创建于 {new Date(article.createdAt).toLocaleString('zh-CN', { hour12: false })}
+                </span>
+                <span>
+                  更新于 {new Date(article.updatedAt).toLocaleString('zh-CN', { hour12: false })}
                 </span>
               </div>
-
-              {/* 文章正文 */}
-              <article className={styles.body}>{query.data.content}</article>
+              <article className={styles.body}>{article.content}</article>
             </>
           )
         )}

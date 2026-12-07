@@ -30,7 +30,7 @@ it('applies status only on query, preserves it on navigation, and clears it on r
   expect(params().get('page')).toBe('1');
   expect(params().get('pageSize')).toBe('2');
   expect(screen.queryByText('草稿文章')).not.toBeInTheDocument();
-  await user.click(within(row).getByText('详情'));
+  await user.click(within(row).getByRole('link', { name: '发布文章' }));
   await screen.findByText('发布文章', { selector: 'h1' });
   await act(() => router.navigate(-1));
   const restored = (await screen.findByText('发布文章')).closest('tr')!;
@@ -213,8 +213,7 @@ it('does not submit input drafts until query and resets page on query', async ()
 });
 it('carries the entire source list URL to article actions', async () => {
   const { user, router } = renderApp('/admin/articles?page=1&channelId=1&sortOrder=asc');
-  const title = await screen.findByText('React 实践 01');
-  await user.click(within(title.closest('tr')!).getByRole('link', { name: '详情' }));
+  await user.click(await screen.findByRole('link', { name: 'React 实践 01' }));
   await waitFor(() =>
     expect(router.state.location.state).toEqual({
       from: '/admin/articles?page=1&channelId=1&sortOrder=asc',

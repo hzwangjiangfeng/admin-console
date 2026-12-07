@@ -118,7 +118,7 @@
 .detailMeta {
   color: var(--muted);
   display: flex;
-  gap: 20px;
+  gap: 8px 20px;
   flex-wrap: wrap;
   font-size: 13px;
 }
