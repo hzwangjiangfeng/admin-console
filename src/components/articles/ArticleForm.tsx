@@ -52,7 +52,6 @@ export default function ArticleForm({
       // 当表单值发生变化时，比较当前值与初始值，判断是否有未保存的修改，并调用父组件传入的 onDirtyChange 回调
       onValuesChange={(_, values) => {
         const initial = initialSnapshot.current;
-        // 文本框会把正文中的 CRLF 和 CR 转成 LF，比较时也统一换行符
         const content = (values.content ?? '').replace(/\r\n?/g, '\n');
         const initialContent = (initial.content ?? '').replace(/\r\n?/g, '\n');
         const isDirty =

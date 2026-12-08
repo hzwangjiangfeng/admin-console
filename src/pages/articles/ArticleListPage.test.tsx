@@ -5,10 +5,42 @@ import { renderApp } from '../../test/renderApp';
 import { server } from '../../test/server';
 import { createAppQueryClient } from '../../lib/queryClient';
 import { articleKeys } from '../../hooks/articles/articleKeys';
-import { resetArticleStore } from '../../mocks/data/articles';
+import { articleStore, resetArticleStore } from '../../mocks/data/articles';
 import { makeArticle } from '../../test/fixtures';
 import { PreferenceStorage } from '../../lib/PreferenceStorage';
 import { DEFAULT_ARTICLE_PARAMS } from '../../utils/articles/listParams';
+
+it('copies a published article from the list and opens the new draft', async () => {
+  const source = makeArticle({ status: 'published', channelId: 2, content: '原文第一行\n第二行' });
+  resetArticleStore([source]);
+  const { user, router } = renderApp('/admin/articles?status=published');
+  await user.click(await screen.findByRole('link', { name: `复制《${source.title}》` }));
+
+  const title = `${source.title}（副本）`;
+  expect(await screen.findByRole('textbox', { name: '标题' })).toHaveValue(title);
+  expect(router.state.location).toMatchObject({
+    pathname: '/admin/articles/new',
+    search: '?copyFrom=1',
+    state: { from: '/admin/articles?status=published' },
+  });
+  expect(screen.getByText('产品')).toBeVisible();
+  expect(screen.getByRole('textbox', { name: '正文' })).toHaveValue(source.content);
+  await user.click(screen.getByRole('button', { name: '提交' }));
+  await user.click(await screen.findByRole('button', { name: '查看文章' }));
+
+  expect(await screen.findByRole('heading', { name: title })).toBeVisible();
+  expect(router.state.location.pathname).toBe('/admin/articles/2');
+  expect(articleStore.articles).toEqual([
+    source,
+    expect.objectContaining({
+      id: 2,
+      title,
+      channelId: source.channelId,
+      content: source.content,
+      status: 'draft',
+    }),
+  ]);
+});
 
 it('applies status only on query, preserves it on navigation, and clears it on reset', async () => {
   resetArticleStore([

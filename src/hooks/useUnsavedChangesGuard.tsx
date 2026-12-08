@@ -3,9 +3,9 @@ import { Modal } from 'antd';
 import { useBlocker } from 'react-router';
 
 export function useUnsavedChangesGuard() {
-  // 同步的脏状态，供导航拦截器立即读取，避免误拦截
+  // 同步的脏状态：供站内导航拦截器立即读取
   const dirtyRef = useRef(false);
-  // 响应式的脏状态，用于注册 beforeunload
+  // 响应式的脏状态：用于注册由站外跳转触发的 beforeunload 事件
   const [isDirty, setIsDirty] = useState(false);
 
   function setDirty(dirty: boolean) {

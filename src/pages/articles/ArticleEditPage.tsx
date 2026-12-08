@@ -11,6 +11,7 @@ import { useUnsavedChangesGuard } from '../../hooks/useUnsavedChangesGuard';
 import ArticleForm from '../../components/articles/ArticleForm';
 import ArticleStatusTag from '../../components/articles/ArticleStatusTag';
 import styles from './ArticlePages.module.css';
+
 export default function ArticleEditPage() {
   const id = parseArticleId(useParams().id);
   const navigate = useNavigate();
@@ -28,7 +29,7 @@ export default function ArticleEditPage() {
       </div>
     );
   } else {
-    // key={id} 切换不同文章时，重新创建编辑会话组件，避免保留上一篇文章的编辑状态
+    // key 用来隔离会话
     return <ArticleEditSession key={id} id={id} />;
   }
 }
@@ -37,11 +38,12 @@ export default function ArticleEditPage() {
 function ArticleEditSession({ id }: { id: number }) {
   // 获取文章详情
   const detail = useArticleDetailQuery(id);
-  // 保存表单初始值
+  // 表单初始值
   const [initialValues, setInitialValues] = useState<ArticleFormValues | null>(null);
   // 表单仅初始化一次：
   // 1. 首次渲染时，如果已有新鲜缓存且没有正在刷新，条件直接满足，调用 setInitialValues()，React 重新渲染并显示 ArticleForm
-  // 2. 如果没有缓存，或已有旧缓存但后台正在刷新，则先显示 Skeleton，等待查询成功且结束后，由 TanStack Query 触发重新渲染，再初始化表单。后续即使后台再次刷新，由于 initialValues 已不为 null，也不会重新初始化，避免覆盖用户正在编辑的内容
+  // 2. 如果没有缓存，或已有旧缓存但后台正在刷新，则先显示 Skeleton，等待查询成功且结束后，由 TanStack Query 触发重新渲染，再初始化表单
+  // 3. 后续即使后台再次刷新，由于 initialValues 已不为 null，也不会重新初始化，避免覆盖用户正在编辑的内容
   if (initialValues === null && detail.isSuccess && detail.fetchStatus === 'idle') {
     const { title, channelId, content } = detail.data;
     setInitialValues({ title, channelId, content });

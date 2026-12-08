@@ -1,10 +1,12 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import type userEvent from '@testing-library/user-event';
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { renderApp } from '../../test/renderApp';
 import { server } from '../../test/server';
 import { makeArticle } from '../../test/fixtures';
+import { createAppQueryClient } from '../../lib/queryClient';
+import { articleKeys } from '../../hooks/articles/articleKeys';
 async function fill(user: ReturnType<typeof userEvent.setup>) {
   await user.type(await screen.findByRole('textbox', { name: '标题' }), '新文章');
   await user.click(screen.getByRole('combobox', { name: '所属频道' }));
@@ -134,4 +136,119 @@ it('cancels to a remembered list without prompting after restoring the initial v
       '/admin/articles?page=2',
     ),
   );
+});
+
+it('uses fresh copy data, truncates the title without splitting an emoji, and cancels without a write', async () => {
+  const getSource = vi.fn(() => HttpResponse.error());
+  const post = vi.fn(() => HttpResponse.error());
+  server.use(
+    http.get('*/api/admin/articles/1', getSource),
+    http.post('*/api/admin/articles', post),
+  );
+  const client = createAppQueryClient();
+  const prefix = `${'文'.repeat(93)}😀`;
+  client.setQueryData(articleKeys.detail(1), makeArticle({ title: `${prefix}😀😀` }));
+  const from = '/admin/articles?status=published&page=2&sortOrder=asc';
+  const { user, router } = renderApp('/admin/articles/new?copyFrom=1', {
+    client,
+    entries: [{ pathname: '/admin/articles/new', search: '?copyFrom=1', state: { from } }],
+  });
+  expect(await screen.findByRole('textbox', { name: '标题' })).toHaveValue(`${prefix}（副本）`);
+  await user.click(screen.getByRole('button', { name: '取消' }));
+
+  expect(router.state.location.pathname + router.state.location.search).toBe(from);
+  expect(getSource).not.toHaveBeenCalled();
+  expect(post).not.toHaveBeenCalled();
+});
+
+it('waits for stale copy data to refresh and keeps later user edits', async () => {
+  let resolveSource!: (article: ReturnType<typeof makeArticle>) => void;
+  const response = new Promise<ReturnType<typeof makeArticle>>((resolve) => {
+    resolveSource = resolve;
+  });
+  server.use(http.get('*/api/admin/articles/1', async () => HttpResponse.json(await response)));
+  const client = createAppQueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(articleKeys.detail(1), makeArticle({ title: '旧标题' }), {
+    updatedAt: Date.now() - 61_000,
+  });
+  const { user } = renderApp('/admin/articles/new?copyFrom=1', { client });
+  await screen.findByRole('heading', { name: '新增文章' });
+  expect(screen.queryByRole('textbox', { name: '标题' })).not.toBeInTheDocument();
+  resolveSource(makeArticle({ title: '最新标题' }));
+
+  const title = await screen.findByRole('textbox', { name: '标题' });
+  expect(title).toHaveValue('最新标题（副本）');
+  await user.type(title, '待保存');
+  server.use(
+    http.get('*/api/admin/articles/1', () => HttpResponse.json(makeArticle({ title: '后台更新' }))),
+  );
+  await act(() => client.invalidateQueries({ queryKey: articleKeys.detail(1), exact: true }));
+  expect(title).toHaveValue('最新标题（副本）待保存');
+
+  await user.click(screen.getByRole('button', { name: '取消' }));
+  await waitFor(() =>
+    expect(screen.getByRole('dialog', { name: '存在未保存的修改' })).toBeVisible(),
+  );
+});
+
+it.each(['', 'abc'])(
+  'shows an error for invalid copyFrom=%s without offering a form',
+  async (value) => {
+    renderApp(`/admin/articles/new?copyFrom=${value}`);
+    expect(await screen.findByText('无效的复制来源')).toBeVisible();
+    expect(screen.queryByRole('textbox', { name: '标题' })).not.toBeInTheDocument();
+  },
+);
+
+it('offers a return to the list when the copy source is missing', async () => {
+  const { user, router } = renderApp('/admin/articles/new?copyFrom=99999');
+  expect(await screen.findByText('来源文章不存在')).toBeVisible();
+  expect(screen.queryByRole('button', { name: '提交' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: '返回列表' }));
+  expect(router.state.location.pathname).toBe('/admin/articles');
+});
+
+it('retries a failed source query before showing the copy form', async () => {
+  server.use(http.get('*/api/admin/articles/1', () => HttpResponse.error(), { once: true }));
+  const { user } = renderApp('/admin/articles/new?copyFrom=1');
+  const retry = await screen.findByRole('button', { name: '重试' });
+  expect(screen.queryByRole('textbox', { name: '标题' })).not.toBeInTheDocument();
+  await user.click(retry);
+  expect(await screen.findByRole('textbox', { name: '标题' })).toHaveValue('React 实践 01（副本）');
+});
+
+it('keeps the next copy session active if the previous create completes after leaving', async () => {
+  let finishSaving!: () => void;
+  const saving = new Promise<void>((resolve) => {
+    finishSaving = resolve;
+  });
+  server.use(
+    http.post('*/api/admin/articles', async () => {
+      await saving;
+      return HttpResponse.json(makeArticle({ id: 99 }), { status: 201 });
+    }),
+  );
+  const { user, router, queryClient } = renderApp('/admin/articles/new?copyFrom=1');
+  const title = await screen.findByRole('textbox', { name: '标题' });
+  await user.type(title, '已编辑');
+  const submit = screen.getByRole('button', { name: '提交' });
+  await user.click(submit);
+  await waitFor(() => expect(submit).toBeDisabled());
+  await act(() => router.navigate('/admin/articles/new?copyFrom=2'));
+  await user.click(await screen.findByRole('button', { name: '放弃修改并离开' }));
+  const nextTitle = await screen.findByRole('textbox', { name: '标题' });
+  expect(nextTitle).toHaveValue('Vue 笔记 02（副本）');
+  expect(screen.getByRole('button', { name: '提交' })).toBeEnabled();
+  await user.type(nextTitle, '下一篇');
+
+  finishSaving();
+  await waitFor(() =>
+    expect(queryClient.getMutationCache().getAll()[0]?.state.status).toBe('success'),
+  );
+  expect(router.state.location).toMatchObject({
+    pathname: '/admin/articles/new',
+    search: '?copyFrom=2',
+  });
+  expect(nextTitle).toHaveValue('Vue 笔记 02（副本）下一篇');
+  expect(screen.queryByText('新增成功')).not.toBeInTheDocument();
 });

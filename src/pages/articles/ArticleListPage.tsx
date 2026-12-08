@@ -463,7 +463,7 @@ export default function ArticleListPage() {
     {
       title: '操作',
       key: 'actions',
-      width: 280,
+      width: 320,
       render: (_, row) => (
         <Space>
           <Button
@@ -480,6 +480,13 @@ export default function ArticleListPage() {
           </Button>
           <Link to={`/admin/articles/${row.id}/edit`} state={from}>
             编辑
+          </Link>
+          <Link
+            to={`/admin/articles/new?copyFrom=${row.id}`}
+            state={from}
+            aria-label={`复制《${row.title}》`}
+          >
+            复制
           </Link>
           <Button
             type="link"
