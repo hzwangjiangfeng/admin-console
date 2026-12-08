@@ -9,6 +9,7 @@ import styles from './AdminLayout.module.css';
 const navigation = [
   { to: '/admin/dashboard', label: '数据看板', path: 'M3 3v18h18 M8 16v-4 M13 16V7 M18 16v-6' },
   { to: '/admin/articles', label: '文章管理', path: 'M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5' },
+  { to: '/admin/channels', label: '频道管理', path: 'M4 5h6l2 3h8v11H4z M8 12h8 M8 15h5' },
 ];
 
 // 监听屏幕宽度：视口宽度小于等于 760px 时，narrowScreen.matches 为 true，否则为 false

@@ -1,7 +1,9 @@
 import { Alert, Button, Drawer, Flex, Skeleton, Tag, Typography } from 'antd';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router';
-import { getChannelName } from '../../constants/channels';
+import ChannelQueryError from '../channels/ChannelQueryError';
+import { useChannelListQuery } from '../../hooks/channels/useChannelQueries';
+import { getChannelName } from '../../utils/channels';
 import { useArticleDetailQuery } from '../../hooks/articles/useArticleQueries';
 import styles from '../../pages/articles/ArticlePages.module.css';
 import ArticleStatusTag from './ArticleStatusTag';
@@ -21,6 +23,8 @@ export default function ArticlePreviewDrawer({
 }: ArticlePreviewDrawerProps) {
   // 获取文章详情数据
   const { data, error, isPending, isFetching, refetch } = useArticleDetailQuery(id);
+  // 获取频道列表数据
+  const channels = useChannelListQuery(id !== null);
   const navigate = useNavigate();
 
   let content: ReactNode;
@@ -49,6 +53,7 @@ export default function ArticlePreviewDrawer({
             }
           />
         )}
+        <ChannelQueryError query={channels} />
         {data && (
           <>
             {!error && isFetching && <span role="status">正在刷新文章…</span>}
@@ -57,7 +62,9 @@ export default function ArticlePreviewDrawer({
             </Typography.Title>
             <div>
               <div className={styles.detailMeta}>
-                <Tag color="blue">{getChannelName(data.channelId)}</Tag>
+                <Tag className={styles.channelTag} color="blue">
+                  {getChannelName(channels.data, data.channelId)}
+                </Tag>
                 <ArticleStatusTag status={data.status} />
                 <span>
                   创建于 {new Date(data.createdAt).toLocaleString('zh-CN', { hour12: false })}

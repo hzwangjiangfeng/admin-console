@@ -5,17 +5,8 @@ import type {
   ArticleStats,
 } from '../types/articles';
 import { isArticleStatus } from '../constants/articleStatuses';
-import { ApiError } from '../lib/apiError';
+import { invalidResponse, isCount, isPositiveInteger, isRecord, isTimestamp } from './request';
 
-type RecordValue = Record<string, unknown>;
-const isRecord = (value: unknown): value is RecordValue =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
-const isPositiveInteger = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
-const isCount = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-const isTimestamp = (value: unknown): value is string =>
-  typeof value === 'string' && Number.isFinite(Date.parse(value));
 function isArticleSummary(value: unknown): value is ArticleListItem {
   return (
     isRecord(value) &&
@@ -27,13 +18,6 @@ function isArticleSummary(value: unknown): value is ArticleListItem {
     isTimestamp(value.updatedAt)
   );
 }
-export function invalidArticleResponse(status: number) {
-  return new ApiError(
-    '接口响应格式异常，请检查 API 地址、Mock 或后端配置',
-    status,
-    'INVALID_RESPONSE',
-  );
-}
 export function readArticleList(data: unknown, status: number): ArticleListResponse {
   if (
     !isRecord(data) ||
@@ -41,11 +25,11 @@ export function readArticleList(data: unknown, status: number): ArticleListRespo
     !data.items.every(isArticleSummary) ||
     !isCount(data.total)
   )
-    throw invalidArticleResponse(status);
+    throw invalidResponse(status);
   return { items: data.items, total: data.total };
 }
 export function readArticleStats(data: unknown, status: number): ArticleStats {
-  if (!isRecord(data)) throw invalidArticleResponse(status);
+  if (!isRecord(data)) throw invalidResponse(status);
   const { total, published, draft, archived, byChannel, createdByMonth } = data;
   if (
     !isCount(total) ||
@@ -67,12 +51,12 @@ export function readArticleStats(data: unknown, status: number): ArticleStats {
         isCount(item.count),
     )
   )
-    throw invalidArticleResponse(status);
+    throw invalidResponse(status);
   return { total, published, draft, archived, byChannel, createdByMonth };
 }
 export function readArticle(data: unknown, status: number): Article {
-  if (!isRecord(data)) throw invalidArticleResponse(status);
+  if (!isRecord(data)) throw invalidResponse(status);
   const content = data.content;
-  if (!isArticleSummary(data) || typeof content !== 'string') throw invalidArticleResponse(status);
+  if (!isArticleSummary(data) || typeof content !== 'string') throw invalidResponse(status);
   return { ...data, content };
 }

@@ -1,0 +1,18 @@
+.header {
+  margin-block-end: 24px;
+}
+
+.header h1 {
+  margin: 0;
+  font-size: clamp(26px, 3vw, 36px);
+}
+
+.notice,
+.search {
+  margin-block-end: 16px;
+}
+
+.search {
+  width: 280px;
+  max-width: 100%;
+}

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
   App,
@@ -29,7 +30,9 @@ import {
   STATUS_ACTION_LABELS,
   STATUS_OPTIONS,
 } from '../../constants/articleStatuses';
-import { CHANNEL_OPTIONS, getChannelName } from '../../constants/channels';
+import ChannelQueryError from '../../components/channels/ChannelQueryError';
+import { channelListOptions, useChannelListQuery } from '../../hooks/channels/useChannelQueries';
+import { getChannelName } from '../../utils/channels';
 import {
   useDeleteArticleMutation,
   useDeleteArticlesMutation,
@@ -104,6 +107,8 @@ const OPTIONAL_COLUMNS = {
 const optionalColumnKeys = Object.keys(OPTIONAL_COLUMNS);
 
 export default function ArticleListPage() {
+  const { message } = App.useApp();
+
   /* 列表查询：按 URL 中的筛选、排序和分页条件加载文章 */
   // 获取 URL 查询参数
   const [search, setSearch] = useSearchParams();
@@ -111,6 +116,14 @@ export default function ArticleListPage() {
   const params = useMemo(() => normalizeArticleParams(search), [search]);
   // 获取文章列表数据
   const query = useArticleListQuery(params);
+  // 获取频道列表数据
+  const channels = useChannelListQuery();
+  const channelListReady = channels.isSuccess && channels.fetchStatus === 'idle';
+  // 检查 URL 中的 channelId 是否在频道列表中存在，如果不存在则提示用户
+  const channelFilterMissing =
+    channelListReady &&
+    params.channelId !== null &&
+    !channels.data.some(({ id }) => id === params.channelId);
 
   /* 页面导航：记录当前列表地址，供用户返回时恢复原来的列表 */
   // 因为 useSearchParams 拿不到当前路径，所以要用 useLocation 来获取完整的 URL 信息
@@ -180,8 +193,6 @@ export default function ArticleListPage() {
   const deletion = useDeleteArticleMutation();
   // 记录待修正页码的列表查询字符串，null 表示没有待处理的分页修正
   const [repairSearch, setRepairSearch] = useState<string | null>(null);
-  // Ant Design 的 App.useApp() 提供了全局的 message，在 src/app/AppProviders.tsx 中已配置
-  const { message } = App.useApp();
 
   // 删除确认操作
   async function confirmDelete() {
@@ -345,20 +356,28 @@ export default function ArticleListPage() {
   }
 
   /* 导出 CSV */
+  const queryClient = useQueryClient();
   // 是否正在导出 CSV 文件，避免数据请求和处理过程中重复点击
   const [isExporting, setIsExporting] = useState(false);
   const isSessionActive = useSessionActive();
   const matchingCount = query.data?.total ?? 0;
   const exportLimitExceeded = matchingCount > MAX_EXPORT_ROWS;
-  const exportUnavailable = listActionsUnavailable || isExporting;
+  const exportUnavailable =
+    listActionsUnavailable ||
+    isExporting ||
+    !channels.isSuccess ||
+    channels.isFetching ||
+    channelFilterMissing;
   const selectedExportDisabled = exportUnavailable || selectedRows.length === 0;
   const filteredExportDisabled = exportUnavailable || matchingCount === 0 || exportLimitExceeded;
 
   function downloadArticles(articles: ArticleListItem[]) {
+    const currentChannels = queryClient.getQueryData(channelListOptions.queryKey);
+    if (!currentChannels) return;
     // 创建一个包含 CSV 字符串的 Blob 对象（由浏览器提供，对应浏览器内存中的一块文件数据）
     // \uFEFF 帮助 Excel 正确识别 UTF-8 编码，避免中文乱码
     // 指定文件的 MIME 类型为 CSV，字符编码为 UTF-8
-    const blob = new Blob(['\uFEFF', createArticlesCsv(articles)], {
+    const blob = new Blob(['\uFEFF', createArticlesCsv(articles, currentChannels)], {
       type: 'text/csv;charset=utf-8',
     });
     downloadFile(blob, getArticleExportFilename());
@@ -431,7 +450,11 @@ export default function ArticleListPage() {
       dataIndex: 'channelId',
       hidden: hiddenColumns.includes('channelId'),
       width: 130,
-      render: (id: number) => <Tag color="blue">{getChannelName(id)}</Tag>,
+      render: (id: number) => (
+        <Tag className={styles.channelTag} color="blue">
+          {getChannelName(channels.data, id)}
+        </Tag>
+      ),
     },
     {
       title: OPTIONAL_COLUMNS.status,
@@ -541,6 +564,18 @@ export default function ArticleListPage() {
         </Link>
       </div>
 
+      <ChannelQueryError query={channels} className={styles.notice} />
+      {channelFilterMissing && (
+        <Alert
+          className={styles.notice}
+          type="warning"
+          title="频道不存在"
+          action={
+            <Button onClick={() => changeParams({ channelId: null, page: 1 })}>清除频道筛选</Button>
+          }
+        />
+      )}
+
       {/* 筛选表单：提交后同步到 URL */}
       <Card className={styles.panel}>
         <Form form={form} layout="inline" onFinish={submitFilters} className={styles.filters}>
@@ -549,7 +584,9 @@ export default function ArticleListPage() {
           </Form.Item>
           <Form.Item label="所属频道" name="channelId">
             <Select
-              options={CHANNEL_OPTIONS}
+              options={channels.data?.map(({ id, name }) => ({ value: id, label: name }))}
+              loading={channels.isFetching}
+              disabled={!channels.data}
               placeholder="全部频道"
               allowClear
               style={{ minWidth: 150 }}

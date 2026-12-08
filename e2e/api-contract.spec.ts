@@ -16,10 +16,16 @@ test('bypassed Mock is an explicit recoverable error, not cached HTML success', 
   expect(await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL)).toContain(
     'mockServiceWorker.js',
   );
-  await expect(page.getByRole('alert')).toContainText('Mock 未接管 API 请求');
+  await expect(page.getByRole('alert').filter({ hasText: '频道加载失败' })).toContainText(
+    'Mock 未接管 API 请求',
+  );
+  await expect(page.getByRole('alert').filter({ hasNotText: '频道加载失败' })).toContainText(
+    'Mock 未接管 API 请求',
+  );
   expect(apiRequests).toBe(1);
   await session.send('Network.setBypassServiceWorker', { bypass: false });
   await page.getByRole('button', { name: '重试', exact: true }).click();
+  await page.getByRole('button', { name: '重试频道' }).click();
   const rows = page.locator('tbody tr[data-row-key]');
   await expect(rows).toHaveCount(10);
   await expect(rows.first()).toHaveAttribute('data-row-key', '35');

@@ -4,12 +4,14 @@ import { it, expect, vi } from 'vitest';
 import { AppProviders } from '../../app/AppProviders';
 import { createAppQueryClient } from '../../lib/queryClient';
 import ArticleForm from './ArticleForm';
+import { channelStore } from '../../mocks/data/channels';
 it('validates required fields and submits trimmed titles with unchanged body', async () => {
   const onSubmit = vi.fn().mockResolvedValue(undefined),
     user = userEvent.setup();
   render(
     <AppProviders queryClient={createAppQueryClient()}>
       <ArticleForm
+        channels={channelStore.channels}
         initialValues={{}}
         isSubmitting={false}
         onSubmit={onSubmit}
@@ -38,6 +40,7 @@ it('keeps a mounted draft when initial values change and disables pending submit
     user = userEvent.setup();
   const view = render(
     <ArticleForm
+      channels={channelStore.channels}
       initialValues={{ title: '初始' }}
       isSubmitting={false}
       onSubmit={onSubmit}
@@ -48,6 +51,7 @@ it('keeps a mounted draft when initial values change and disables pending submit
   await user.type(screen.getByRole('textbox', { name: '标题' }), '我的草稿');
   view.rerender(
     <ArticleForm
+      channels={channelStore.channels}
       initialValues={{ title: '刷新' }}
       isSubmitting
       onSubmit={onSubmit}
@@ -60,6 +64,7 @@ it('keeps a mounted draft when initial values change and disables pending submit
 it('maps server field errors without resetting entered content', async () => {
   render(
     <ArticleForm
+      channels={channelStore.channels}
       initialValues={{ title: '保留标题', channelId: 1, content: '保留正文' }}
       isSubmitting={false}
       fieldErrors={{ title: ['服务器标题错误'] }}

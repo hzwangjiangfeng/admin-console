@@ -3,6 +3,7 @@ import { lazy, Suspense } from 'react';
 import { Link } from 'react-router';
 import { ARTICLE_STATUS_LABELS } from '../../constants/articleStatuses';
 import { useArticleStatsQuery } from '../../hooks/articles/useArticleQueries';
+import { useChannelListQuery } from '../../hooks/channels/useChannelQueries';
 import styles from './DashboardPage.module.css';
 
 const DashboardCharts = lazy(() => import('./DashboardCharts'));
@@ -19,6 +20,8 @@ const numberFormat = new Intl.NumberFormat('zh-CN');
 export default function DashboardPage() {
   // 获取全部文章的聚合统计数据
   const stats = useArticleStatsQuery();
+  // 获取频道列表数据
+  const channels = useChannelListQuery();
 
   /* 渲染组件数据 */
   return (
@@ -73,7 +76,7 @@ export default function DashboardPage() {
               </div>
             }
           >
-            <DashboardCharts stats={stats.data} />
+            <DashboardCharts stats={stats.data} channels={channels} />
           </Suspense>
         </>
       )}

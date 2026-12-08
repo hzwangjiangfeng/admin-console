@@ -1,10 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { Button, Form, Input, Select, Space } from 'antd';
 import type { ArticleFormValues, ApiErrorResponse } from '../../types/articles';
-import { CHANNEL_OPTIONS } from '../../constants/channels';
+import type { Channel } from '../../types/channels';
+import { canSelectChannel, getChannelName } from '../../utils/channels';
 import { validateArticleInput } from '../../utils/articles/validation';
 export interface ArticleFormProps {
   initialValues: Partial<ArticleFormValues>;
+  channels: readonly Channel[] | undefined;
+  retainedChannelId?: number;
   isSubmitting: boolean;
   fieldErrors?: ApiErrorResponse['fieldErrors'];
   onDirtyChange?(isDirty: boolean): void;
@@ -13,6 +16,8 @@ export interface ArticleFormProps {
 }
 export default function ArticleForm({
   initialValues,
+  channels, // 频道列表数据
+  retainedChannelId, // 保留的频道 ID，用于编辑时显示原来的频道（即使该频道被禁用）
   isSubmitting,
   fieldErrors,
   onDirtyChange,
@@ -23,6 +28,12 @@ export default function ArticleForm({
   const [form] = Form.useForm<ArticleFormValues>();
   // 保存初始值的快照，能够跨渲染保持同一个引用，且初始化只执行一次，作为一个稳定的比较基准，用于比较表单是否被修改
   const initialSnapshot = useRef(initialValues);
+  // 频道上下文：包含频道列表和保留的频道 ID，用于表单校验
+  const channelContext = channels && { channels, retainedChannelId };
+  // 生成频道下拉列表选项：剔除已禁用的频道，除非它是保留的频道
+  const channelOptions = channels
+    ?.filter((channel) => canSelectChannel(channel, retainedChannelId))
+    .map(({ id, name, enabled }) => ({ value: id, label: enabled ? name : `${name}（已禁用）` }));
 
   // 处理后端返回的字段错误：如果后端返回了字段校验错误，就把这些错误显示在对应的表单字段下方
   useEffect(() => {
@@ -36,7 +47,7 @@ export default function ArticleForm({
   // 定义字段校验规则
   const rule = (field: keyof ArticleFormValues) => ({
     validator: async (_rule: unknown, value: unknown) => {
-      const result = validateArticleInput({ [field]: value }, 'update');
+      const result = validateArticleInput({ [field]: value }, 'update', channelContext);
       if (!result.ok)
         throw new Error(result.fieldErrors[field]?.[0] ?? result.formError ?? '请检查输入');
     },
@@ -63,7 +74,7 @@ export default function ArticleForm({
       // 表单校验通过后，执行完整数据校验并调用父组件的提交函数
       onFinish={async (values) => {
         const result = validateArticleInput(values, 'create');
-        if (result.ok) await onSubmit(result.values);
+        if (channels && result.ok) await onSubmit(result.values);
       }}
       requiredMark={false}
     >
@@ -74,7 +85,14 @@ export default function ArticleForm({
 
       {/* 频道：从下拉列表选择文章所属频道 */}
       <Form.Item label="所属频道" name="channelId" rules={[rule('channelId')]}>
-        <Select virtual={false} options={CHANNEL_OPTIONS} placeholder="选择所属频道" />
+        <Select
+          virtual={false}
+          options={channelOptions}
+          disabled={isSubmitting || !channels}
+          placeholder="选择所属频道"
+          labelRender={({ value, label }) => label ?? getChannelName(channels, Number(value))}
+          notFoundContent="暂无可选频道"
+        />
       </Form.Item>
 
       {/* 正文：使用多行文本框编写文章内容 */}
@@ -89,7 +107,7 @@ export default function ArticleForm({
           htmlType="submit"
           aria-label="提交"
           loading={isSubmitting}
-          disabled={isSubmitting}
+          disabled={isSubmitting || !channels}
         >
           提交
         </Button>

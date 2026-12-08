@@ -3,6 +3,7 @@ import type userEvent from '@testing-library/user-event';
 import { it, expect, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { renderApp } from '../../test/renderApp';
+import { updateChannel } from '../../api/channels.api';
 import { server } from '../../test/server';
 import { makeArticle } from '../../test/fixtures';
 import { createAppQueryClient } from '../../lib/queryClient';
@@ -251,4 +252,19 @@ it('keeps the next copy session active if the previous create completes after le
   });
   expect(nextTitle).toHaveValue('Vue 笔记 02（副本）下一篇');
   expect(screen.queryByText('新增成功')).not.toBeInTheDocument();
+});
+
+it('waits for the channel query and clears a disabled channel when copying', async () => {
+  await updateChannel(1, { enabled: false });
+  server.use(http.get('*/api/admin/channels', () => HttpResponse.error(), { once: true }));
+  const { user } = renderApp('/admin/articles/new?copyFrom=1');
+  const retry = await screen.findByRole('button', { name: '重试频道' });
+  expect(screen.queryByRole('textbox', { name: '标题' })).not.toBeInTheDocument();
+
+  await user.click(retry);
+  expect(await screen.findByRole('textbox', { name: '标题' })).toHaveValue('React 实践 01（副本）');
+  expect(screen.getByText('选择所属频道')).toBeVisible();
+  await user.click(screen.getByRole('combobox', { name: '所属频道' }));
+  expect(await screen.findByRole('option', { name: '产品' })).toBeInTheDocument();
+  expect(screen.queryByRole('option', { name: '技术' })).not.toBeInTheDocument();
 });

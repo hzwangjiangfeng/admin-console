@@ -40,7 +40,7 @@ it('normalizes valid filters and ignores unknown arguments', () => {
   });
   expect(
     normalizeArticleParams(new URLSearchParams('channelId=99&sortBy=bad&sortOrder=bad')),
-  ).toEqual(defaults);
+  ).toEqual({ ...defaults, channelId: 99 });
 });
 
 it('round trips supported statuses and drops unsupported ones', () => {

@@ -869,3 +869,21 @@ it('retains only supported optional columns from a saved preference', async () =
   await user.click(screen.getByRole('checkbox', { name: '状态' }));
   expect(write).toHaveBeenCalledWith(JSON.stringify(['updatedAt', 'status']));
 });
+
+it('reports a missing URL channel after a successful query and clears only that filter', async () => {
+  server.use(http.get('*/api/admin/channels', () => HttpResponse.error(), { once: true }));
+  const { user, router } = renderApp('/admin/articles?channelId=99&keyword=React&status=draft');
+
+  const retry = await screen.findByRole('button', { name: '重试频道' });
+  expect(screen.queryByText('频道不存在')).not.toBeInTheDocument();
+  await user.click(retry);
+  expect(await screen.findByText('频道不存在')).toBeVisible();
+
+  await user.click(screen.getByRole('button', { name: '清除频道筛选' }));
+  await waitFor(() => {
+    const search = new URLSearchParams(router.state.location.search);
+    expect(search.has('channelId')).toBe(false);
+    expect(search.get('keyword')).toBe('React');
+    expect(search.get('status')).toBe('draft');
+  });
+});

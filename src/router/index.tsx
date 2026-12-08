@@ -22,6 +22,12 @@ export const routes: RouteObject[] = [
             }),
           },
           {
+            path: 'channels',
+            lazy: async () => ({
+              Component: (await import('../pages/channels/ChannelListPage')).default,
+            }),
+          },
+          {
             path: 'articles/:id/edit',
             lazy: async () => ({
               Component: (await import('../pages/articles/ArticleEditPage')).default,

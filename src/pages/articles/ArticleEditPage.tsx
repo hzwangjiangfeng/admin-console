@@ -9,6 +9,8 @@ import { useUpdateArticleMutation } from '../../hooks/articles/useArticleMutatio
 import { useSessionActive } from '../../hooks/useSessionActive';
 import { useUnsavedChangesGuard } from '../../hooks/useUnsavedChangesGuard';
 import ArticleForm from '../../components/articles/ArticleForm';
+import ChannelQueryError from '../../components/channels/ChannelQueryError';
+import { useChannelListQuery } from '../../hooks/channels/useChannelQueries';
 import ArticleStatusTag from '../../components/articles/ArticleStatusTag';
 import styles from './ArticlePages.module.css';
 
@@ -38,6 +40,8 @@ export default function ArticleEditPage() {
 function ArticleEditSession({ id }: { id: number }) {
   // 获取文章详情
   const detail = useArticleDetailQuery(id);
+  // 获取频道列表
+  const channels = useChannelListQuery();
   // 表单初始值
   const [initialValues, setInitialValues] = useState<ArticleFormValues | null>(null);
   // 表单仅初始化一次：
@@ -102,6 +106,8 @@ function ArticleEditSession({ id }: { id: number }) {
         />
       )}
 
+      <ChannelQueryError query={channels} className={styles.notice} />
+
       {/* 保存错误提示：提交修改失败时显示原因 */}
       {mutation.isError && (
         <Alert className={styles.notice} type="error" title={mutation.error.message} />
@@ -119,6 +125,8 @@ function ArticleEditSession({ id }: { id: number }) {
         {initialValues ? (
           <ArticleForm
             initialValues={initialValues}
+            channels={channels.data}
+            retainedChannelId={initialValues.channelId}
             isSubmitting={mutation.isPending}
             fieldErrors={mutation.error?.fieldErrors}
             onDirtyChange={setDirty}

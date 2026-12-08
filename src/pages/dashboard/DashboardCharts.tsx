@@ -26,7 +26,8 @@ import { useNavigate } from 'react-router';
 import { articleMonthRange } from '../../utils/articles/calendar';
 import { CanvasRenderer } from 'echarts/renderers';
 import { ARTICLE_STATUS_LABELS } from '../../constants/articleStatuses';
-import { getChannelName } from '../../constants/channels';
+import ChannelQueryError from '../../components/channels/ChannelQueryError';
+import type { useChannelListQuery } from '../../hooks/channels/useChannelQueries';
 import type { ArticleStats } from '../../types/articles';
 import { useTheme } from '../../hooks/useTheme';
 import styles from './DashboardPage.module.css';
@@ -145,7 +146,13 @@ function Chart({
   );
 }
 
-export default function DashboardCharts({ stats }: { stats: ArticleStats }) {
+export default function DashboardCharts({
+  stats,
+  channels,
+}: {
+  stats: ArticleStats;
+  channels: ReturnType<typeof useChannelListQuery>;
+}) {
   const { resolvedTheme } = useTheme();
 
   /* 数据转换 */
@@ -157,10 +164,13 @@ export default function DashboardCharts({ stats }: { stats: ArticleStats }) {
     itemStyle: { color: STATUS_COLORS[resolvedTheme][status] },
   }));
   // 转换频道数据
-  const channels = stats.byChannel.map(({ channelId, count }) => ({
-    name: getChannelName(channelId),
-    value: count,
-    href: `/admin/articles?channelId=${channelId}`,
+  const countsByChannel = new Map(
+    stats.byChannel.map(({ channelId, count }) => [channelId, count]),
+  );
+  const channelSeries = channels.data?.map(({ id, name, articleCount }) => ({
+    name,
+    value: countsByChannel.get(id) ?? articleCount,
+    href: `/admin/articles?channelId=${id}`,
   }));
   // 转换月份数据
   const months = stats.createdByMonth.map(({ month, count }) => ({
@@ -213,39 +223,42 @@ export default function DashboardCharts({ stats }: { stats: ArticleStats }) {
       {/* 频道数量柱状图：每个柱子对应一个频道的文章总数 */}
       <section className={styles.panel} aria-labelledby="article-channel-chart">
         <h2 id="article-channel-chart">各频道文章数量</h2>
-        {stats.total === 0 ? (
-          <p className={styles.chartEmpty}>暂无文章</p>
-        ) : (
-          <>
-            <p className={styles.caption}>点击柱子查看文章明细</p>
-            <Chart
-              onChartClick={(index) => void navigate(channels[index].href)}
-              title="各频道文章数量"
-              description={describeCounts(channels)}
-              option={{
-                // 图表的内边距，避免图表内容被遮挡
-                grid: { top: 24, bottom: 30, left: 42, right: 16 },
-                // 鼠标悬浮提示框，按坐标轴触发悬浮提示
-                tooltip: { trigger: 'axis' },
-                // X 轴为类目轴，数据为各频道名称
-                xAxis: { type: 'category', data: channels.map(({ name }) => name) },
-                // Y 轴为数值轴，最小间隔为 1
-                yAxis: { type: 'value', minInterval: 1 },
-                // 图表的数据系列
-                series: [
-                  {
-                    name: '文章数', // 系列名称
-                    type: 'bar', // 柱状图
-                    data: channels, // 数据项数组，每个数据项对应一个频道的文章数量
-                    barMaxWidth: 42, // 柱子最大宽度
-                    label: { show: true, position: 'top' }, // 显示柱子顶部的数值标签
-                    itemStyle: { borderRadius: [5, 5, 0, 0] }, // 柱子圆角
-                  },
-                ],
-              }}
-            />
-          </>
-        )}
+        <ChannelQueryError query={channels} />
+        {channels.isPending && <p role="status">加载频道…</p>}
+        {channelSeries &&
+          (stats.total === 0 || channelSeries.length === 0 ? (
+            <p className={styles.chartEmpty}>暂无文章</p>
+          ) : (
+            <>
+              <p className={styles.caption}>点击柱子查看文章明细</p>
+              <Chart
+                onChartClick={(index) => void navigate(channelSeries[index].href)}
+                title="各频道文章数量"
+                description={describeCounts(channelSeries)}
+                option={{
+                  // 图表的内边距，避免图表内容被遮挡
+                  grid: { top: 24, bottom: 30, left: 42, right: 16 },
+                  // 鼠标悬浮提示框，按坐标轴触发悬浮提示
+                  tooltip: { trigger: 'axis' },
+                  // X 轴为类目轴，数据为各频道名称
+                  xAxis: { type: 'category', data: channelSeries.map(({ name }) => name) },
+                  // Y 轴为数值轴，最小间隔为 1
+                  yAxis: { type: 'value', minInterval: 1 },
+                  // 图表的数据系列
+                  series: [
+                    {
+                      name: '文章数', // 系列名称
+                      type: 'bar', // 柱状图
+                      data: channelSeries, // 数据项数组，每个数据项对应一个频道的文章数量
+                      barMaxWidth: 42, // 柱子最大宽度
+                      label: { show: true, position: 'top' }, // 显示柱子顶部的数值标签
+                      itemStyle: { borderRadius: [5, 5, 0, 0] }, // 柱子圆角
+                    },
+                  ],
+                }}
+              />
+            </>
+          ))}
       </section>
 
       {/* 新增趋势折线图：按北京时间展示最近 12 个自然月的新增量 */}

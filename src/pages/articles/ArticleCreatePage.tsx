@@ -4,6 +4,8 @@ import { App, Alert, Button, Card, Skeleton } from 'antd';
 import { useSessionActive } from '../../hooks/useSessionActive';
 import { useUnsavedChangesGuard } from '../../hooks/useUnsavedChangesGuard';
 import ArticleForm from '../../components/articles/ArticleForm';
+import ChannelQueryError from '../../components/channels/ChannelQueryError';
+import { useChannelListQuery } from '../../hooks/channels/useChannelQueries';
 import { useCreateArticleMutation } from '../../hooks/articles/useArticleMutations';
 import { useArticleDetailQuery } from '../../hooks/articles/useArticleQueries';
 import { parseArticleId } from '../../utils/articles/listParams';
@@ -34,6 +36,8 @@ export default function ArticleCreatePage() {
 function ArticleCreateSession({ sourceId }: { sourceId: number | null | undefined }) {
   // 获取文章详情数据
   const detail = useArticleDetailQuery(sourceId ?? null);
+  // 获取频道列表数据
+  const channels = useChannelListQuery(sourceId !== null);
   // 是否复制模式
   const isCopy = sourceId !== undefined;
   // 初始化表单数据
@@ -45,9 +49,21 @@ function ArticleCreateSession({ sourceId }: { sourceId: number | null | undefine
   // 1. 首次渲染时，如果已有新鲜缓存且没有正在刷新，条件直接满足，调用 setInitialValues()，React 重新渲染并显示 ArticleForm
   // 2. 如果没有缓存，或已有旧缓存但后台正在刷新，则先显示 Skeleton，等待查询成功且结束后，由 TanStack Query 触发重新渲染，再初始化表单
   // 3. 后续即使后台再次刷新，由于 initialValues 已不为 null，也不会重新初始化，避免覆盖用户正在编辑的内容
-  if (initialValues === null && detail.isSuccess && detail.fetchStatus === 'idle') {
+  if (
+    initialValues === null &&
+    detail.isSuccess &&
+    detail.fetchStatus === 'idle' &&
+    channels.isSuccess &&
+    channels.fetchStatus === 'idle'
+  ) {
     const { title, channelId, content } = detail.data;
-    setInitialValues({ title: getCopyTitle(title), channelId, content });
+    // 查找原文章所属的频道
+    const channel = channels.data.find(({ id }) => id === channelId);
+    setInitialValues({
+      title: getCopyTitle(title),
+      channelId: channel?.enabled ? channelId : undefined, // 如果原频道已被禁用，则不预选频道
+      content,
+    });
   }
 
   // 创建文章的异步操作
@@ -94,17 +110,21 @@ function ArticleCreateSession({ sourceId }: { sourceId: number | null | undefine
         />
       )}
 
+      {sourceId !== null && <ChannelQueryError query={channels} className={styles.notice} />}
+
       {/* 提交错误提示：新增失败时显示原因 */}
       {mutation.isError && (
         <Alert className={styles.notice} type="error" title={mutation.error.message} />
       )}
 
       {/* 表单卡片：使用 ArticleForm 填写文章，支持提交或取消 */}
-      {(initialValues || (typeof sourceId === 'number' && !detail.isError)) && (
+      {(initialValues ||
+        (typeof sourceId === 'number' && !detail.isError && !channels.isError)) && (
         <Card className={`${styles.panel} ${styles.formCard}`}>
           {initialValues ? (
             <ArticleForm
               initialValues={initialValues}
+              channels={channels.data}
               isSubmitting={mutation.isPending}
               fieldErrors={mutation.error?.fieldErrors}
               onDirtyChange={setDirty} // 用户修改表单时，ArticleForm 会比较当前值与初始值，然后调用 setDirty

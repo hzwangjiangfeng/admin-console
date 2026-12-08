@@ -1,7 +1,6 @@
 import { articleDayStart } from './calendar';
 import type { ArticleDateField, ArticleDateRange, ArticleListParams } from '../../types/articles';
 import { isArticleStatus } from '../../constants/articleStatuses';
-import { isChannelId } from '../../constants/channels';
 export const DEFAULT_ARTICLE_PARAMS: ArticleListParams = {
   page: 1,
   pageSize: 10,
@@ -42,14 +41,13 @@ function parseDateRange(search: URLSearchParams): ArticleDateRange | undefined {
 }
 
 export function normalizeArticleParams(search: URLSearchParams): ArticleListParams {
-  const channel = parseArticleId(search.get('channelId'));
   const status = search.get('status');
   const dateRange = parseDateRange(search);
   return {
     page: parseArticleId(search.get('page')) ?? 1,
     pageSize: parseArticleId(search.get('pageSize')) ?? 10,
     keyword: (search.get('keyword') ?? '').trim(),
-    channelId: channel !== null && isChannelId(channel) ? channel : null,
+    channelId: parseArticleId(search.get('channelId')),
     status: isArticleStatus(status) ? status : null,
     ...(dateRange && { dateRange }),
     sortBy: search.get('sortBy') === 'updatedAt' ? 'updatedAt' : 'createdAt',

@@ -1,8 +1,9 @@
 import { http, HttpResponse } from 'msw';
 import { ARTICLE_STATUS_NEXT } from '../constants/articleStatuses';
-import type { Article } from '../types/articles';
+import type { Article, FieldErrors } from '../types/articles';
 import { summarizeArticles } from './articleStats';
 import { articleStore } from './data/articles';
+import { channelStore } from './data/channels';
 import {
   isArticleDateField,
   normalizeArticleParams,
@@ -13,6 +14,9 @@ const notFound = () =>
   HttpResponse.json({ code: 'ARTICLE_NOT_FOUND', message: '文章不存在' }, { status: 404 });
 const malformed = () =>
   HttpResponse.json({ code: 'BAD_REQUEST', message: '请求格式错误' }, { status: 400 });
+const validationError = (fieldErrors: FieldErrors, message = '请检查表单内容') =>
+  HttpResponse.json({ code: 'VALIDATION_ERROR', message, fieldErrors }, { status: 422 });
+
 export const articleHandlers = [
   http.get('*/api/admin/articles', ({ request }) => {
     const search = new URL(request.url).searchParams;
@@ -76,16 +80,8 @@ export const articleHandlers = [
     } catch {
       return malformed();
     }
-    const result = validateArticleInput(input, 'create');
-    if (!result.ok)
-      return HttpResponse.json(
-        {
-          code: 'VALIDATION_ERROR',
-          message: result.formError ?? '请检查表单内容',
-          fieldErrors: result.fieldErrors,
-        },
-        { status: 422 },
-      );
+    const result = validateArticleInput(input, 'create', { channels: channelStore.channels });
+    if (!result.ok) return validationError(result.fieldErrors, result.formError);
     const now = new Date().toISOString();
     const article: Article = {
       ...result.values,
@@ -98,24 +94,19 @@ export const articleHandlers = [
     return HttpResponse.json(article, { status: 201 });
   }),
   http.patch('*/api/admin/articles/:id', async ({ params, request }) => {
-    const article = articleStore.articles.find((a) => a.id === parseArticleId(String(params.id)));
-    if (!article) return notFound();
     let input: unknown;
     try {
       input = await request.json();
     } catch {
       return malformed();
     }
-    const result = validateArticleInput(input, 'update');
-    if (!result.ok)
-      return HttpResponse.json(
-        {
-          code: 'VALIDATION_ERROR',
-          message: result.formError ?? '请检查表单内容',
-          fieldErrors: result.fieldErrors,
-        },
-        { status: 422 },
-      );
+    const article = articleStore.articles.find((a) => a.id === parseArticleId(String(params.id)));
+    if (!article) return notFound();
+    const result = validateArticleInput(input, 'update', {
+      channels: channelStore.channels,
+      retainedChannelId: article.channelId,
+    });
+    if (!result.ok) return validationError(result.fieldErrors, result.formError);
     if (
       result.values.status !== undefined &&
       ARTICLE_STATUS_NEXT[article.status] !== result.values.status

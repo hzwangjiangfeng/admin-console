@@ -1,6 +1,6 @@
 # admin-console
 
-基于 React、TypeScript 和 Vite 的管理后台，提供数据看板和文章管理。项目使用 Ant Design、React Router、TanStack Query、Axios、MSW 和 Apache ECharts。
+基于 React、TypeScript 和 Vite 的管理后台，提供数据看板、文章管理和频道管理。项目使用 Ant Design、React Router、TanStack Query、Axios、MSW 和 Apache ECharts。
 
 ## 环境与启动
 
@@ -11,17 +11,20 @@ npm ci
 npm run dev
 ```
 
-打开终端中 Vite 提供的地址，访问 `/admin/articles`。页面提供分页、筛选、排序、详情、新增、编辑和删除。频道固定为技术、产品、随笔；正文当前按纯文本输入和展示。
+打开终端中 Vite 提供的地址，访问 `/admin/articles`。页面提供分页、筛选、排序、详情、新增、编辑和删除。正文当前按纯文本输入和展示。
+
+频道管理位于 `/admin/channels`，支持按名称搜索、新建、改名、启用、禁用和删除频道。点击关联文章数量可以打开该频道的文章列表。
 
 数据看板位于 `/admin/dashboard`，展示文章总数和各状态统计、状态分布、各频道文章数量，以及最近 12 个月的新增趋势。点击统计卡可打开对应文章列表。
 
 ## 数据与 Mock
 
 - `.env.development` 的 `VITE_ENABLE_MOCK=true` 开启开发环境 MSW，启动时先等待 worker 就绪，再挂载应用。
-- Mock 提供 35 篇种子文章，拦截真正的 Axios HTTP 请求，并在浏览器内存中处理增删改查。
+- Mock 提供 35 篇种子文章和技术、产品、随笔三个频道，拦截真正的 Axios HTTP 请求，并在浏览器内存中处理增删改查。
 - **整页刷新会恢复种子数据，不提供数据持久化。** 关闭页面后也不保证保留查询缓存。
-- 设置 `VITE_ENABLE_MOCK=false` 可关闭 Mock；须另行提供真实 `/api/admin/articles` 服务。
+- 设置 `VITE_ENABLE_MOCK=false` 可关闭 Mock；须另行提供真实 `/api/admin/articles` 和 `/api/admin/channels` 服务。
 - 真实接口在列表摘要和详情响应中均须返回 `status`（`draft`、`published` 或 `archived`）。列表 GET 支持按 `status` 筛选，文章 PATCH 接受 `status` 并校验流转；本仓库不实现真实后端。
+- 频道列表 GET 返回 `{ items }`。每项包含 `id`、`name`、`enabled`、`createdAt`、`updatedAt` 和 `articleCount`。新增 POST 接受 `{ name }`，更新 PATCH 接受 `name` 和/或 `enabled`，两者都返回保存后的频道。删除 DELETE 成功返回 `204`，仍有关联文章时返回 `409`。
 - 数据看板通过 `GET /api/admin/articles/stats` 获取全量聚合。响应包含 `total`、`published`、`draft`、`archived`、`byChannel: { channelId, count }[]` 和 `createdByMonth: { month, count }[]`。新增趋势基于当前文章的 `createdAt`，按北京时间返回含当月在内的最近 12 个自然月，月份使用 `YYYY-MM`，没有新增的月份补零。
 - 生产构建默认不会启动 MSW；设置 `VITE_DEMO_MODE=true` 可部署无后端的演示版。正式使用需要关闭演示模式并提供真实 `/api` 服务或反向代理。
 - 本项目不包含后端、数据库、Redis、账号权限、富文本解析或自动保存。
@@ -31,7 +34,7 @@ npm run dev
 - 切回标签页时，应用会先恢复当前页面的 Mock 拦截，再重新查询过期数据。该过程保留当前页面的模拟数据。
 - 若 Chrome 已有 `mockServiceWorker.js` 控制器，但 API 仍返回 HTML，请检查 **Application → Service Workers → Bypass for network** 是否开启，并确认开发 Mock 已启动。控制器存在不等于当前请求被拦截。
 - Mock 开启时，未被拦截而到达 Vite 的 `/api` 请求返回明确的 `503 / MOCK_NOT_INTERCEPTED` JSON 错误，不再回退到前端 HTML。
-- API 层在进入 Query 缓存前校验文章/列表响应；HTML 或错误结构会报 `INVALID_RESPONSE`，不会被当成成功的空列表。此类配置/契约错误不自动重试；界面提供明确的查询重试入口，写请求不会因此重复提交。
+- API 层在进入 Query 缓存前校验文章、统计和频道响应；HTML 或错误结构会报 `INVALID_RESPONSE`，不会被当成成功的空列表。此类配置/契约错误不自动重试；界面提供明确的查询重试入口，写请求不会因此重复提交。
 - 修正浏览器设置或启动配置后点击“重试”；若此前已经缓存了 HTML，先刷新一次页面，清掉旧的内存缓存。正常的新鲜缓存仍可复用，查询或重置不一定产生新网络请求。
 
 ## 主要规则
@@ -41,7 +44,9 @@ npm run dev
 - 新增时两个服务端时间相等，编辑成功仅刷新 `updatedAt`，客户端不能覆盖时间字段。
 - 切换排序字段或方向回到第 1 页，保留每页数量和已生效的筛选条件。
 - “重置”清空筛选草稿和 URL 参数，恢复全部默认条件；默认地址下也可清空草稿，不强制失效缓存。
-- URL 保存已提交的查询条件；筛选草稿由 Form 管理。
+- URL 保存已提交的查询条件；筛选草稿由 Form 管理。若频道查询成功后发现 URL 指向已不存在的频道，可单独清除频道筛选并保留其他条件。
+- 频道名称去除首尾空白后限 1–20 个字符，启用和禁用频道共用同一名称范围。改名保留频道 ID，文章与导出使用最新名称。
+- 关联文章数包含所有状态。存在关联时不能删除频道。禁用频道仅限制新增关联，已有文章仍可保留原频道并编辑、流转、筛选、统计和导出。复制禁用频道下的文章时需重新选择频道。
 - 新建文章默认是草稿；列表可按草稿、已发布和已下架筛选。点击「查询」后将状态写入 URL，服务端在排序和分页前应用筛选；「全部状态」不写入 URL。
 - 列表可发布草稿、下架已发布文章，或重新发布已下架文章。当前仅改变管理台的 Mock 状态；详情和编辑页只读展示状态，普通编辑不会改变状态。
 - 草稿和已下架文章可以删除。已发布文章须先下架；Mock 拒绝直接删除已发布文章的请求并返回 `409`。
@@ -97,7 +102,7 @@ npm run test:e2e -- --project=chromium
 
 仓库的 `vercel.json` 已配置 `/admin/*` 路由回退；API 路径不会被重写为 HTML。MSW 在浏览器启动时就绪后再挂载应用，`public/mockServiceWorker.js` 随静态资源发布。
 
-演示模式无需后端或数据库。每个页面的 Mock 数据相互独立，刷新会恢复示例文章。需要允许浏览器 Service Worker，且不要启用其 Bypass for network。
+演示模式无需后端或数据库。每个页面的 Mock 数据相互独立，刷新会恢复示例文章和频道。需要允许浏览器 Service Worker，且不要启用其 Bypass for network。
 
 正式对接后端时移除 `VITE_DEMO_MODE` 或设为 `false`，并配置 `/api` 代理。所有 `VITE_` 变量都会进入浏览器代码，不能用于保存密钥。
 

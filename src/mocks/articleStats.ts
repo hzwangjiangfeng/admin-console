@@ -1,5 +1,5 @@
 import { ARTICLE_TIME_ZONE } from '../utils/articles/calendar';
-import { CHANNELS } from '../constants/channels';
+import { channelStore } from './data/channels';
 import type { Article, ArticleStats } from '../types/articles';
 
 const monthFormatter = new Intl.DateTimeFormat('en-CA', {
@@ -17,7 +17,7 @@ function getMonthKey(date: Date) {
 
 export function summarizeArticles(articles: Article[], now = new Date()): ArticleStats {
   const stats = { total: articles.length, published: 0, draft: 0, archived: 0 };
-  const channelCounts = new Map<number, number>(CHANNELS.map(({ id }) => [id, 0]));
+  const channelCounts = new Map<number, number>(channelStore.channels.map(({ id }) => [id, 0]));
   const monthCounts = new Map<string, number>();
   const [year, month] = getMonthKey(now).split('-').map(Number);
 

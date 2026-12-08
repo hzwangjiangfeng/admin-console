@@ -23,7 +23,7 @@ test('column settings preserve the sorted page and selection, and restore after 
   const created = page.getByRole('columnheader', { name: /创建时间/ });
   const table = page.getByRole('table');
   await expect(updated).toHaveAttribute('aria-sort', 'descending');
-  await expect(table).toHaveCSS('width', '1160px');
+  await expect(table).toHaveCSS('width', '1200px');
   const requestsBefore = listRequests.length;
   expect(requestsBefore).toBeGreaterThan(0);
   await settings.click();
@@ -33,7 +33,7 @@ test('column settings preserve the sorted page and selection, and restore after 
   await page.getByRole('checkbox', { name: '创建时间' }).uncheck();
   await expect(created).toHaveCount(0);
   await expect(updated).toHaveCount(0);
-  await expect(table).toHaveCSS('width', '740px');
+  await expect(table).toHaveCSS('width', '780px');
   await expect(page).toHaveURL(source);
   expect(await rowIds()).toEqual(initialIds);
   await expect(rowCheckbox).toBeChecked();
@@ -61,7 +61,7 @@ test('column settings preserve the sorted page and selection, and restore after 
     .toBe(0);
   await page.getByRole('button', { name: '恢复默认' }).click();
   await expect(created).toHaveAttribute('aria-sort', 'descending');
-  await expect(table).toHaveCSS('width', '1160px');
+  await expect(table).toHaveCSS('width', '1200px');
   await page.reload();
   await expect(page.getByRole('columnheader')).toHaveCount(7);
 });

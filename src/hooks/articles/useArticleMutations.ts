@@ -3,6 +3,7 @@ import { createArticle, updateArticle, deleteArticle } from '../../api/articles.
 import type { Article, CreateArticleInput, UpdateArticleInput } from '../../types/articles';
 import type { ApiError } from '../../lib/apiError';
 import { articleKeys } from './articleKeys';
+import { invalidateChannelList } from '../channels/useChannelMutations';
 
 function invalidateArticleListsAndStats(client: QueryClient) {
   void client.invalidateQueries({ queryKey: articleKeys.lists() }).catch(() => {});
@@ -15,6 +16,7 @@ export function useCreateArticleMutation() {
     mutationFn: createArticle,
     onSuccess: () => {
       invalidateArticleListsAndStats(client);
+      invalidateChannelList(client);
     },
   });
 }
@@ -24,6 +26,7 @@ export function useUpdateArticleMutation() {
     mutationFn: (v) => updateArticle(v.id, v.input),
     onSuccess: (_, v) => {
       invalidateArticleListsAndStats(client);
+      if (v.input.channelId !== undefined) invalidateChannelList(client);
       void client
         .invalidateQueries({ queryKey: articleKeys.detail(v.id), exact: true })
         .catch(() => {});
@@ -37,6 +40,7 @@ export function useDeleteArticleMutation() {
     onSuccess: (_, id) => {
       client.removeQueries({ queryKey: articleKeys.detail(id), exact: true });
       invalidateArticleListsAndStats(client);
+      invalidateChannelList(client);
     },
   });
 }
@@ -61,6 +65,7 @@ export function useDeleteArticlesMutation() {
       for (const id of deletedIds)
         client.removeQueries({ queryKey: articleKeys.detail(id), exact: true });
       invalidateArticleListsAndStats(client);
+      if (deletedIds.length > 0) invalidateChannelList(client);
     },
   });
 }

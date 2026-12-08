@@ -27,12 +27,17 @@ it.each([
   [],
   {},
   { ...valid, title: ' ' },
-  { ...valid, channelId: 99 },
+  { ...valid, channelId: 0 },
+  { ...valid, channelId: 1.5 },
   { ...valid, content: '\n ' },
   { ...valid, id: 1 },
 ])('rejects malformed create %#', (value) =>
   expect(validateArticleInput(value, 'create').ok).toBe(false),
 );
+it('accepts a dynamic positive channel ID for the server to check', () => {
+  const values = { ...valid, channelId: 99 };
+  expect(validateArticleInput(values, 'create')).toEqual({ ok: true, values });
+});
 it('requires a writable patch and preserves omitted fields', () => {
   expect(validateArticleInput({ title: ' 新标题 ' }, 'update')).toEqual({
     ok: true,

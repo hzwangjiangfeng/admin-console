@@ -1,2 +1,4 @@
 import { articleHandlers } from './articles.handlers';
-export const handlers = [...articleHandlers];
+import { channelHandlers } from './channels.handlers';
+
+export const handlers = [...articleHandlers, ...channelHandlers];

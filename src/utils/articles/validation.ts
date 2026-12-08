@@ -1,20 +1,30 @@
 import type { CreateArticleInput, UpdateArticleInput, FieldErrors } from '../../types/articles';
 import { isArticleStatus } from '../../constants/articleStatuses';
-import { isChannelId } from '../../constants/channels';
+import type { Channel } from '../../types/channels';
+import { canSelectChannel } from '../channels';
+
+interface ChannelValidation {
+  channels: readonly Channel[];
+  retainedChannelId?: number;
+}
+
 export type ValidationResult<T> =
   { ok: true; values: T } | { ok: false; fieldErrors: FieldErrors; formError?: string };
 export const ARTICLE_FIELD_LIMITS = { title: 100, content: 20000 };
 export function validateArticleInput(
   value: unknown,
   mode: 'create',
+  channelContext?: ChannelValidation,
 ): ValidationResult<CreateArticleInput>;
 export function validateArticleInput(
   value: unknown,
   mode: 'update',
+  channelContext?: ChannelValidation,
 ): ValidationResult<UpdateArticleInput>;
 export function validateArticleInput(
   value: unknown,
   mode: 'create' | 'update',
+  channelContext?: ChannelValidation,
 ): ValidationResult<CreateArticleInput | UpdateArticleInput> {
   const fieldErrors: FieldErrors = {};
   if (!value || typeof value !== 'object' || Array.isArray(value))
@@ -42,9 +52,18 @@ export function validateArticleInput(
     else values.title = input.title.trim();
   }
   if (mode === 'create' || Object.hasOwn(input, 'channelId')) {
-    if (typeof input.channelId !== 'number' || !isChannelId(input.channelId))
+    const channelId = input.channelId;
+    if (typeof channelId !== 'number' || !Number.isSafeInteger(channelId) || channelId <= 0) {
       fieldErrors.channelId = ['请选择有效频道'];
-    else values.channelId = input.channelId;
+    } else if (channelContext) {
+      const channel = channelContext.channels.find(({ id }) => id === channelId);
+      if (!channel) fieldErrors.channelId = ['请选择有效频道'];
+      else if (!canSelectChannel(channel, channelContext.retainedChannelId))
+        fieldErrors.channelId = ['该频道已禁用，请选择其他频道'];
+      else values.channelId = channelId;
+    } else {
+      values.channelId = channelId;
+    }
   }
   if (mode === 'create' || Object.hasOwn(input, 'content')) {
     if (

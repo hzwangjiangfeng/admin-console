@@ -1,5 +1,6 @@
 import { ARTICLE_STATUS_LABELS } from '../../constants/articleStatuses';
-import { getChannelName } from '../../constants/channels';
+import { getChannelName } from '../channels';
+import type { Channel } from '../../types/channels';
 import type { ArticleListItem } from '../../types/articles';
 
 function escapeCell(value: string | number) {
@@ -11,12 +12,15 @@ function escapeCell(value: string | number) {
   return `"${needsTextPrefix ? '\t' : ''}${text.replaceAll('"', '""')}"`;
 }
 
-export function createArticlesCsv(articles: readonly ArticleListItem[]) {
+export function createArticlesCsv(
+  articles: readonly ArticleListItem[],
+  channels: readonly Channel[],
+) {
   const headers = ['文章 ID', '文章标题', '所属频道', '状态', '创建时间', '更新时间'];
   const rows = articles.map((article) => [
     article.id,
     article.title,
-    getChannelName(article.channelId),
+    getChannelName(channels, article.channelId),
     ARTICLE_STATUS_LABELS[article.status],
     new Date(article.createdAt).toLocaleString('zh-CN', { hour12: false }),
     new Date(article.updatedAt).toLocaleString('zh-CN', { hour12: false }),

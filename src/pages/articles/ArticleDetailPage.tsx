@@ -1,7 +1,9 @@
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { Alert, Button, Card, Skeleton, Tag } from 'antd';
 import ArticleStatusTag from '../../components/articles/ArticleStatusTag';
-import { getChannelName } from '../../constants/channels';
+import ChannelQueryError from '../../components/channels/ChannelQueryError';
+import { useChannelListQuery } from '../../hooks/channels/useChannelQueries';
+import { getChannelName } from '../../utils/channels';
 import { parseArticleId } from '../../utils/articles/listParams';
 import { getArticleListReturnTo } from '../../utils/articles/navigation';
 import { useArticleDetailQuery } from '../../hooks/articles/useArticleQueries';
@@ -43,6 +45,8 @@ function ArticleDetailSession({ id }: { id: number }) {
 
   // 获取文章详情数据
   const query = useArticleDetailQuery(id);
+  // 获取频道列表数据
+  const channels = useChannelListQuery();
   const article = query.data;
   if (query.error?.status === 404)
     return (
@@ -78,6 +82,8 @@ function ArticleDetailSession({ id }: { id: number }) {
         />
       )}
 
+      <ChannelQueryError query={channels} className={styles.notice} />
+
       {/* 内容卡片：等待首次加载时显示骨架屏，有数据时展示文章 */}
       <Card className={styles.panel}>
         {query.isPending ? (
@@ -86,7 +92,9 @@ function ArticleDetailSession({ id }: { id: number }) {
           article && (
             <>
               <div className={styles.detailMeta}>
-                <Tag color="blue">{getChannelName(article.channelId)}</Tag>
+                <Tag className={styles.channelTag} color="blue">
+                  {getChannelName(channels.data, article.channelId)}
+                </Tag>
                 <ArticleStatusTag status={article.status} />
                 <span>
                   创建于 {new Date(article.createdAt).toLocaleString('zh-CN', { hour12: false })}

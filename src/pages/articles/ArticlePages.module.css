@@ -93,6 +93,11 @@
   font-weight: 500;
   color: var(--text);
 }
+.channelTag {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .statusAction {
   inline-size: 7em;
   justify-content: flex-start;

@@ -194,7 +194,7 @@ test.describe('chart drill-down', () => {
     await expect(page).toHaveURL(url);
     await expect(page.getByText('共 2 篇', { exact: true })).toBeVisible();
     for (const title of ['三月月初', '三月月末'])
-      await expect(page.getByRole('link', { name: title })).toBeVisible();
+      await expect(page.getByRole('link', { name: title, exact: true })).toBeVisible();
     await page.reload();
     await expect(page.getByPlaceholder('开始日期')).toHaveValue('2026-03-01');
     await expect(page.getByPlaceholder('结束日期')).toHaveValue('2026-03-31');

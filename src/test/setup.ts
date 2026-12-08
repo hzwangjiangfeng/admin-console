@@ -2,10 +2,12 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeAll, afterAll, vi } from 'vitest';
 import { server } from './server';
 import { resetArticleStore } from '../mocks/data/articles';
+import { resetChannelStore } from '../mocks/data/channels';
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => {
   server.resetHandlers();
   resetArticleStore();
+  resetChannelStore();
 });
 afterAll(() => server.close());
 import { cleanup } from '@testing-library/react';
