@@ -49,8 +49,8 @@ function ArticleEditSession({ id }: { id: number }) {
   // 2. 如果没有缓存，或已有旧缓存但后台正在刷新，则先显示 Skeleton，等待查询成功且结束后，由 TanStack Query 触发重新渲染，再初始化表单
   // 3. 后续即使后台再次刷新，由于 initialValues 已不为 null，也不会重新初始化，避免覆盖用户正在编辑的内容
   if (initialValues === null && detail.isSuccess && detail.fetchStatus === 'idle') {
-    const { title, channelId, content } = detail.data;
-    setInitialValues({ title, channelId, content });
+    const { title, channelId, content, coverUrl } = detail.data;
+    setInitialValues({ title, channelId, content, coverUrl });
   }
 
   // 获取更新文章的异步操作
@@ -131,7 +131,8 @@ function ArticleEditSession({ id }: { id: number }) {
             fieldErrors={mutation.error?.fieldErrors}
             onDirtyChange={setDirty}
             onCancel={back}
-            onSubmit={async (input) => {
+            onSubmit={async ({ coverUrl, ...fields }) => {
+              const input = coverUrl === initialValues.coverUrl ? fields : { ...fields, coverUrl };
               try {
                 await mutation.mutateAsync({ id, input });
               } catch {

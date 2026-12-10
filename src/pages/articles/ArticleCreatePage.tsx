@@ -43,7 +43,7 @@ function ArticleCreateSession({ sourceId }: { sourceId: number | null | undefine
   // 初始化表单数据
   const [initialValues, setInitialValues] = useState<Partial<ArticleFormValues> | null>(
     // 普通新增可以直接展示空表单，但复制模式需要等待原文章数据，这里的 null 表示表单尚未完成初始化
-    isCopy ? null : { title: '', content: '' },
+    isCopy ? null : { title: '', content: '', coverUrl: null },
   );
   // 表单仅初始化一次：
   // 1. 首次渲染时，如果已有新鲜缓存且没有正在刷新，条件直接满足，调用 setInitialValues()，React 重新渲染并显示 ArticleForm
@@ -56,13 +56,14 @@ function ArticleCreateSession({ sourceId }: { sourceId: number | null | undefine
     channels.isSuccess &&
     channels.fetchStatus === 'idle'
   ) {
-    const { title, channelId, content } = detail.data;
+    const { title, channelId, content, coverUrl } = detail.data;
     // 查找原文章所属的频道
     const channel = channels.data.find(({ id }) => id === channelId);
     setInitialValues({
       title: getCopyTitle(title),
       channelId: channel?.enabled ? channelId : undefined, // 如果原频道已被禁用，则不预选频道
       content,
+      coverUrl,
     });
   }
 

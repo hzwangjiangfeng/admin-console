@@ -23,6 +23,7 @@ import type { TableProps } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import 'dayjs/locale/zh-cn';
 import { getArticles } from '../../api/articles.api';
+import ArticleCoverImage from '../../components/articles/ArticleCoverImage';
 import ArticlePreviewDrawer from '../../components/articles/ArticlePreviewDrawer';
 import ArticleStatusTag from '../../components/articles/ArticleStatusTag';
 import {
@@ -102,6 +103,7 @@ const OPTIONAL_COLUMNS = {
   status: '状态',
   createdAt: '创建时间',
   updatedAt: '更新时间',
+  coverUrl: '封面',
 };
 // 获取一个对象的所有属性名，并返回一个数组
 const optionalColumnKeys = Object.keys(OPTIONAL_COLUMNS);
@@ -444,6 +446,14 @@ export default function ArticleListPage() {
           {title}
         </Link>
       ),
+    },
+    {
+      title: OPTIONAL_COLUMNS.coverUrl,
+      dataIndex: 'coverUrl',
+      hidden: hiddenColumns.includes('coverUrl'),
+      width: 100,
+      render: (coverUrl: ArticleListItem['coverUrl'], { title }) =>
+        coverUrl ? <ArticleCoverImage src={coverUrl} alt={`《${title}》封面`} thumbnail /> : '—',
     },
     {
       title: OPTIONAL_COLUMNS.channelId,

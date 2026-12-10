@@ -56,10 +56,11 @@ export const articleHandlers = [
     const start = (p.page - 1) * p.pageSize;
     const items = filtered
       .slice(start, start + p.pageSize)
-      .map(({ id, title, channelId, status, createdAt, updatedAt }) => ({
+      .map(({ id, title, channelId, coverUrl, status, createdAt, updatedAt }) => ({
         id,
         title,
         channelId,
+        coverUrl,
         status,
         createdAt,
         updatedAt,

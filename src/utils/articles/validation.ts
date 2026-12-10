@@ -1,7 +1,8 @@
-import type { CreateArticleInput, UpdateArticleInput, FieldErrors } from '../../types/articles';
+import type { ArticleFormValues, UpdateArticleInput, FieldErrors } from '../../types/articles';
 import { isArticleStatus } from '../../constants/articleStatuses';
 import type { Channel } from '../../types/channels';
 import { canSelectChannel } from '../channels';
+import { isCoverUrl } from './cover';
 
 interface ChannelValidation {
   channels: readonly Channel[];
@@ -15,7 +16,7 @@ export function validateArticleInput(
   value: unknown,
   mode: 'create',
   channelContext?: ChannelValidation,
-): ValidationResult<CreateArticleInput>;
+): ValidationResult<ArticleFormValues>;
 export function validateArticleInput(
   value: unknown,
   mode: 'update',
@@ -25,12 +26,12 @@ export function validateArticleInput(
   value: unknown,
   mode: 'create' | 'update',
   channelContext?: ChannelValidation,
-): ValidationResult<CreateArticleInput | UpdateArticleInput> {
+): ValidationResult<ArticleFormValues | UpdateArticleInput> {
   const fieldErrors: FieldErrors = {};
   if (!value || typeof value !== 'object' || Array.isArray(value))
     return { ok: false, fieldErrors, formError: '请求体必须是对象' };
   const input = value as Record<string, unknown>;
-  const allowed = ['title', 'channelId', 'content'];
+  const allowed = ['title', 'channelId', 'content', 'coverUrl'];
   if (mode === 'update') allowed.push('status');
   if (Object.keys(input).some((key) => !allowed.includes(key)))
     return { ok: false, fieldErrors, formError: '包含不可编辑的字段' };
@@ -74,7 +75,11 @@ export function validateArticleInput(
       fieldErrors.content = ['正文需为 1–20,000 字符，且不能只有空白'];
     else values.content = input.content;
   }
-  return Object.keys(fieldErrors).length
-    ? { ok: false, fieldErrors }
-    : { ok: true, values: values as CreateArticleInput | UpdateArticleInput };
+  if (mode === 'create' && input.coverUrl === undefined) {
+    values.coverUrl = null;
+  } else if (Object.hasOwn(input, 'coverUrl')) {
+    if (input.coverUrl === null || isCoverUrl(input.coverUrl)) values.coverUrl = input.coverUrl;
+    else fieldErrors.coverUrl = ['封面图片地址无效'];
+  }
+  return Object.keys(fieldErrors).length ? { ok: false, fieldErrors } : { ok: true, values };
 }

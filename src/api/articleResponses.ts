@@ -5,13 +5,17 @@ import type {
   ArticleStats,
 } from '../types/articles';
 import { isArticleStatus } from '../constants/articleStatuses';
+import { isCoverUrl } from '../utils/articles/cover';
 import { invalidResponse, isCount, isPositiveInteger, isRecord, isTimestamp } from './request';
 
-function isArticleSummary(value: unknown): value is ArticleListItem {
+function isArticleSummary(
+  value: unknown,
+): value is Omit<ArticleListItem, 'coverUrl'> & { coverUrl?: string | null } {
   return (
     isRecord(value) &&
     isPositiveInteger(value.id) &&
     typeof value.title === 'string' &&
+    (value.coverUrl == null || isCoverUrl(value.coverUrl)) &&
     isPositiveInteger(value.channelId) &&
     isArticleStatus(value.status) &&
     isTimestamp(value.createdAt) &&
@@ -26,7 +30,10 @@ export function readArticleList(data: unknown, status: number): ArticleListRespo
     !isCount(data.total)
   )
     throw invalidResponse(status);
-  return { items: data.items, total: data.total };
+  return {
+    items: data.items.map((item) => ({ ...item, coverUrl: item.coverUrl ?? null })),
+    total: data.total,
+  };
 }
 export function readArticleStats(data: unknown, status: number): ArticleStats {
   if (!isRecord(data)) throw invalidResponse(status);
@@ -58,5 +65,5 @@ export function readArticle(data: unknown, status: number): Article {
   if (!isRecord(data)) throw invalidResponse(status);
   const content = data.content;
   if (!isArticleSummary(data) || typeof content !== 'string') throw invalidResponse(status);
-  return { ...data, content };
+  return { ...data, content, coverUrl: data.coverUrl ?? null };
 }

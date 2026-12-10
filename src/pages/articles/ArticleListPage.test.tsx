@@ -851,7 +851,7 @@ it.each(['{', '{}'])('shows all columns for malformed preferences (%s)', async (
   vi.spyOn(PreferenceStorage.articleHiddenColumns, 'read').mockReturnValue(raw);
   renderApp('/admin/articles');
   await screen.findByRole('columnheader', { name: '文章标题' });
-  expect(screen.getAllByRole('columnheader')).toHaveLength(7);
+  expect(screen.getAllByRole('columnheader')).toHaveLength(8);
 });
 
 it('retains only supported optional columns from a saved preference', async () => {

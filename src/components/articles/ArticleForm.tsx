@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, Form, Input, Select, Space } from 'antd';
 import type { ArticleFormValues, ApiErrorResponse } from '../../types/articles';
 import type { Channel } from '../../types/channels';
 import { canSelectChannel, getChannelName } from '../../utils/channels';
 import { validateArticleInput } from '../../utils/articles/validation';
+import ArticleCoverUpload from './ArticleCoverUpload';
 export interface ArticleFormProps {
   initialValues: Partial<ArticleFormValues>;
   channels: readonly Channel[] | undefined;
@@ -28,6 +29,32 @@ export default function ArticleForm({
   const [form] = Form.useForm<ArticleFormValues>();
   // 保存初始值的快照，能够跨渲染保持同一个引用，且初始化只执行一次，作为一个稳定的比较基准，用于比较表单是否被修改
   const initialSnapshot = useRef(initialValues);
+
+  // 当前封面上传是否存在待处理的上传任务，用于禁用提交按钮
+  const [coverPending, setCoverPending] = useState(false);
+  // 封面上传当前是否还有待处理的上传任务，用于禁止提交文章表单和未保存离开提醒的判断
+  const coverPendingRef = useRef(false);
+
+  function reportDirty(values: Partial<ArticleFormValues>) {
+    const initial = initialSnapshot.current;
+    const content = (values.content ?? '').replace(/\r\n?/g, '\n');
+    const initialContent = (initial.content ?? '').replace(/\r\n?/g, '\n');
+    onDirtyChange?.(
+      // 有一个正在上传的文件，也会被视为有未保存修改
+      coverPendingRef.current ||
+        (values.title ?? '') !== (initial.title ?? '') ||
+        values.channelId !== initial.channelId ||
+        content !== initialContent ||
+        (values.coverUrl ?? null) !== (initial.coverUrl ?? null),
+    );
+  }
+
+  function handleCoverPendingChange(pending: boolean) {
+    coverPendingRef.current = pending;
+    setCoverPending(pending);
+    reportDirty(form.getFieldsValue());
+  }
+
   // 频道上下文：包含频道列表和保留的频道 ID，用于表单校验
   const channelContext = channels && { channels, retainedChannelId };
   // 生成频道下拉列表选项：剔除已禁用的频道，除非它是保留的频道
@@ -39,7 +66,7 @@ export default function ArticleForm({
   useEffect(() => {
     if (fieldErrors)
       form.setFields(
-        (['title', 'channelId', 'content'] as const) // 定义需要检查的字段
+        (['title', 'channelId', 'content', 'coverUrl'] as const) // 定义需要检查的字段
           .filter((name) => fieldErrors[name]) // 筛选出存在错误的字段
           .map((name) => ({ name, errors: fieldErrors[name] })), // 转换成 Ant Design 要求的错误结构
       );
@@ -61,18 +88,11 @@ export default function ArticleForm({
       initialValues={initialValues}
       disabled={isSubmitting}
       // 当表单值发生变化时，比较当前值与初始值，判断是否有未保存的修改，并调用父组件传入的 onDirtyChange 回调
-      onValuesChange={(_, values) => {
-        const initial = initialSnapshot.current;
-        const content = (values.content ?? '').replace(/\r\n?/g, '\n');
-        const initialContent = (initial.content ?? '').replace(/\r\n?/g, '\n');
-        const isDirty =
-          (values.title ?? '') !== (initial.title ?? '') ||
-          values.channelId !== initial.channelId ||
-          content !== initialContent;
-        onDirtyChange?.(isDirty);
-      }}
+      onValuesChange={(_, values) => reportDirty(values)}
       // 表单校验通过后，执行完整数据校验并调用父组件的提交函数
       onFinish={async (values) => {
+        // 提交时同步检查最新状态
+        if (coverPendingRef.current) return;
         const result = validateArticleInput(values, 'create');
         if (channels && result.ok) await onSubmit(result.values);
       }}
@@ -95,6 +115,10 @@ export default function ArticleForm({
         />
       </Form.Item>
 
+      <Form.Item label="文章封面（选填）" name="coverUrl">
+        <ArticleCoverUpload disabled={isSubmitting} onPendingChange={handleCoverPendingChange} />
+      </Form.Item>
+
       {/* 正文：使用多行文本框编写文章内容 */}
       <Form.Item label="正文" name="content" rules={[rule('content')]}>
         <Input.TextArea rows={12} placeholder="在这里写下正文，支持换行…" />
@@ -107,7 +131,7 @@ export default function ArticleForm({
           htmlType="submit"
           aria-label="提交"
           loading={isSubmitting}
-          disabled={isSubmitting || !channels}
+          disabled={isSubmitting || !channels || coverPending}
         >
           提交
         </Button>

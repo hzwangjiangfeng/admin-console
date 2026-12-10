@@ -12,6 +12,7 @@ export interface Article {
   title: string;
   channelId: number;
   content: string;
+  coverUrl: string | null;
   status: ArticleStatus;
   createdAt: string;
   updatedAt: string;
@@ -25,9 +26,10 @@ export interface CreateArticleInput {
   title: string;
   channelId: number;
   content: string;
+  coverUrl?: string | null;
 }
 export type UpdateArticleInput = Partial<CreateArticleInput> & { status?: ArticleStatus };
-export type ArticleFormValues = CreateArticleInput;
+export type ArticleFormValues = CreateArticleInput & { coverUrl: string | null };
 export type FieldErrors = Partial<Record<keyof ArticleFormValues, string[]>>;
 export interface ApiErrorResponse {
   code: string;

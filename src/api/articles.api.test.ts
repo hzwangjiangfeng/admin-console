@@ -49,6 +49,18 @@ it('rejects an HTML homepage returned with HTTP 200 instead of caching it as a l
   });
 });
 
+it('reads articles from a server that has not added the cover field yet', async () => {
+  const legacy = { ...makeArticle(), coverUrl: undefined };
+  server.use(
+    http.get('*/api/admin/articles', () => HttpResponse.json({ items: [legacy], total: 1 })),
+    http.get('*/api/admin/articles/1', () => HttpResponse.json(legacy)),
+  );
+  await expect(getArticles(DEFAULT_ARTICLE_PARAMS)).resolves.toMatchObject({
+    items: [{ id: 1, coverUrl: null }],
+  });
+  await expect(getArticle(1)).resolves.toMatchObject({ id: 1, coverUrl: null });
+});
+
 it('creates drafts and persists each allowed status transition', async () => {
   const created = await createArticle({ title: '状态测试', channelId: 1, content: '正文' });
   expect(created).toMatchObject({ status: 'draft' });

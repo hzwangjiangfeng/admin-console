@@ -22,8 +22,10 @@ test('column settings preserve the sorted page and selection, and restore after 
   const updated = page.getByRole('columnheader', { name: /更新时间/ });
   const created = page.getByRole('columnheader', { name: /创建时间/ });
   const table = page.getByRole('table');
+  const title = table.getByRole('columnheader', { name: '文章标题' });
+  await expect(title.locator('xpath=following-sibling::th[1]')).toHaveText('封面');
   await expect(updated).toHaveAttribute('aria-sort', 'descending');
-  await expect(table).toHaveCSS('width', '1200px');
+  await expect(table).toHaveCSS('width', '1300px');
   const requestsBefore = listRequests.length;
   expect(requestsBefore).toBeGreaterThan(0);
   await settings.click();
@@ -33,7 +35,7 @@ test('column settings preserve the sorted page and selection, and restore after 
   await page.getByRole('checkbox', { name: '创建时间' }).uncheck();
   await expect(created).toHaveCount(0);
   await expect(updated).toHaveCount(0);
-  await expect(table).toHaveCSS('width', '780px');
+  await expect(table).toHaveCSS('width', '880px');
   await expect(page).toHaveURL(source);
   expect(await rowIds()).toEqual(initialIds);
   await expect(rowCheckbox).toBeChecked();
@@ -51,7 +53,7 @@ test('column settings preserve the sorted page and selection, and restore after 
   await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');
   await expect(page.getByRole('checkbox', { name: '所属频道' })).toBeFocused();
-  for (const name of ['所属频道', '状态', '更新时间']) {
+  for (const name of ['所属频道', '状态', '更新时间', '封面']) {
     await page.getByRole('checkbox', { name, exact: true }).uncheck();
   }
   await expect(page.getByRole('columnheader')).toHaveCount(3);
@@ -61,7 +63,7 @@ test('column settings preserve the sorted page and selection, and restore after 
     .toBe(0);
   await page.getByRole('button', { name: '恢复默认' }).click();
   await expect(created).toHaveAttribute('aria-sort', 'descending');
-  await expect(table).toHaveCSS('width', '1200px');
+  await expect(table).toHaveCSS('width', '1300px');
   await page.reload();
-  await expect(page.getByRole('columnheader')).toHaveCount(7);
+  await expect(page.getByRole('columnheader')).toHaveCount(8);
 });

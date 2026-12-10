@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import { validateArticleInput } from './validation';
-const valid = { title: '标题', channelId: 1, content: '正文' };
+const valid = { title: '标题', channelId: 1, content: '正文', coverUrl: null };
 it('trims titles but preserves body whitespace', () => {
   expect(
     validateArticleInput({ ...valid, title: ' 标题 ', content: '第一行\n第二行 ' }, 'create'),
@@ -45,4 +45,23 @@ it('requires a writable patch and preserves omitted fields', () => {
   });
   for (const value of [{}, { title: null }, { createdAt: 'x' }, { updatedAt: 'x' }, { wrong: 1 }])
     expect(validateArticleInput(value, 'update').ok).toBe(false);
+});
+
+it('validates cover URLs and distinguishes removal from omission', () => {
+  expect(validateArticleInput({ title: '标题', channelId: 1, content: '正文' }, 'create')).toEqual({
+    ok: true,
+    values: valid,
+  });
+  for (const coverUrl of [null, '/api/uploads/images/example', 'https://example.com/cover.png']) {
+    expect(validateArticleInput({ coverUrl }, 'update')).toEqual({
+      ok: true,
+      values: { coverUrl },
+    });
+  }
+  for (const coverUrl of [undefined, 4, '', '//example.com/cover.png', 'blob:cover']) {
+    expect(validateArticleInput({ coverUrl }, 'update')).toMatchObject({
+      ok: false,
+      fieldErrors: { coverUrl: ['封面图片地址无效'] },
+    });
+  }
 });

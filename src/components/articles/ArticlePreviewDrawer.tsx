@@ -6,6 +6,7 @@ import { useChannelListQuery } from '../../hooks/channels/useChannelQueries';
 import { getChannelName } from '../../utils/channels';
 import { useArticleDetailQuery } from '../../hooks/articles/useArticleQueries';
 import styles from '../../pages/articles/ArticlePages.module.css';
+import ArticleCoverImage from './ArticleCoverImage';
 import ArticleStatusTag from './ArticleStatusTag';
 
 interface ArticlePreviewDrawerProps {
@@ -73,6 +74,7 @@ export default function ArticlePreviewDrawer({
                   更新于 {new Date(data.updatedAt).toLocaleString('zh-CN', { hour12: false })}
                 </span>
               </div>
+              {data.coverUrl && <ArticleCoverImage src={data.coverUrl} />}
               <article className={styles.body}>{data.content}</article>
             </div>
             <Flex

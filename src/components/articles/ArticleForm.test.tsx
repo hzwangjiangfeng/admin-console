@@ -32,6 +32,7 @@ it('validates required fields and submits trimmed titles with unchanged body', a
       title: '标题',
       channelId: 1,
       content: '第一行\n第二行',
+      coverUrl: null,
     }),
   );
 });
