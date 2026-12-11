@@ -74,19 +74,27 @@ test('closes article preview with Escape or the mask and restores focus', async 
   await page.getByRole('button', { name: '返回列表', exact: true }).click();
   await expect(page).toHaveURL(source);
 });
-test('create returns to default list then opens the created article', async ({ page }) => {
+test('creates a Markdown article and renders it in the same theme after saving', async ({
+  page,
+}) => {
   await page.goto('/admin/articles');
   await page.getByRole('button', { name: '新增文章', exact: true }).click();
   await page.getByRole('textbox', { name: '标题', exact: true }).fill('浏览器验收文章');
   await page.getByRole('combobox', { name: '所属频道' }).click();
   await page.getByRole('option', { name: '技术', exact: true }).click();
-  await page.getByRole('textbox', { name: '正文', exact: true }).fill('第一行\n第二行');
+  await page.getByRole('combobox', { name: '主题模式' }).click();
+  await page.getByText('深色模式', { exact: true }).click();
+  await expect(page.locator('.md-editor')).toHaveAttribute('data-theme', 'dark');
+  await page.getByRole('textbox', { name: '正文', exact: true }).fill('## 使用指南\n\n**重点**');
+  await expect(page.getByRole('heading', { name: '使用指南', level: 2 })).toBeVisible();
   await page.getByRole('button', { name: '提交', exact: true }).click();
   await expect(page).toHaveURL('http://127.0.0.1:5173/admin/articles');
   await expect(page.getByText('新增成功', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '查看文章', exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/articles\/36$/);
   await expect(page.getByRole('heading', { name: '浏览器验收文章' })).toBeVisible();
+  await expect(page.getByRole('article').getByRole('heading', { name: '使用指南' })).toBeVisible();
+  await expect(page.locator('.md-editor')).toHaveAttribute('data-theme', 'dark');
 });
 test('edit saves and returns to the original filtered list', async ({ page }) => {
   await page.goto('/admin/articles?keyword=React');
@@ -97,6 +105,19 @@ test('edit saves and returns to the original filtered list', async ({ page }) =>
   await page.getByRole('button', { name: '提交', exact: true }).click();
   await expect(page).toHaveURL('http://127.0.0.1:5173/admin/articles?keyword=React');
   await expect(page.getByRole('link', { name: 'React 更新后的文章', exact: true })).toBeVisible();
+});
+test('shows the saved article in a new tab and after reloading', async ({ page, context }) => {
+  await page.goto('/admin/articles/35/edit');
+  await page.getByRole('textbox', { name: '正文', exact: true }).fill('## 跨标签页保存的正文');
+  await page.getByRole('button', { name: '提交', exact: true }).click();
+  await expect(page).toHaveURL('/admin/articles');
+
+  const detail = await context.newPage();
+  await detail.goto('/admin/articles/35');
+  const heading = detail.getByRole('heading', { name: '跨标签页保存的正文' });
+  await expect(heading).toBeVisible();
+  await detail.reload();
+  await expect(heading).toBeVisible();
 });
 test('protects an edited draft on sidebar navigation and browser back', async ({ page }) => {
   const source = '/admin/articles?keyword=React';
@@ -109,7 +130,7 @@ test('protects an edited draft on sidebar navigation and browser back', async ({
   await page.getByRole('link', { name: '文章管理', exact: true }).click();
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: '继续编辑' }).click();
-  await expect(content).toHaveValue('尚未保存的正文');
+  await expect(content).toHaveText('尚未保存的正文');
 
   await page.goBack();
   await expect(dialog).toBeVisible();

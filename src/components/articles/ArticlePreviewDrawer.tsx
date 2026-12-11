@@ -1,5 +1,5 @@
 import { Alert, Button, Drawer, Flex, Skeleton, Tag, Typography } from 'antd';
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import ChannelQueryError from '../channels/ChannelQueryError';
 import { useChannelListQuery } from '../../hooks/channels/useChannelQueries';
@@ -8,6 +8,8 @@ import { useArticleDetailQuery } from '../../hooks/articles/useArticleQueries';
 import styles from '../../pages/articles/ArticlePages.module.css';
 import ArticleCoverImage from './ArticleCoverImage';
 import ArticleStatusTag from './ArticleStatusTag';
+
+const ArticleMarkdownPreview = lazy(() => import('./ArticleMarkdownPreview'));
 
 interface ArticlePreviewDrawerProps {
   id: number | null; // 当前预览的文章 ID
@@ -75,7 +77,9 @@ export default function ArticlePreviewDrawer({
                 </span>
               </div>
               {data.coverUrl && <ArticleCoverImage src={data.coverUrl} />}
-              <article className={styles.body}>{data.content}</article>
+              <Suspense fallback={<Skeleton active />}>
+                <ArticleMarkdownPreview className={styles.body} content={data.content} />
+              </Suspense>
             </div>
             <Flex
               wrap

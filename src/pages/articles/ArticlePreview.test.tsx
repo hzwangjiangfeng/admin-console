@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router';
 import { expect, it, vi } from 'vitest';
 import * as articlesApi from '../../api/articles.api';
+import { ThemeProvider } from '../../app/ThemeProvider';
 import ArticlePreviewDrawer from '../../components/articles/ArticlePreviewDrawer';
 import { articleKeys } from '../../hooks/articles/articleKeys';
 import { createAppQueryClient } from '../../lib/queryClient';
@@ -30,6 +31,7 @@ function renderPreview(
         </MemoryRouter>
       </QueryClientProvider>
     </ConfigProvider>,
+    { wrapper: ThemeProvider },
   );
 }
 
@@ -37,7 +39,7 @@ it('preserves the list and shares preview data with the detail page', async () =
   const article = makeArticle({
     id: 2,
     title: '预览文章 B',
-    content: '<b>第一行</b>\n第二行',
+    content: '## 正文小节\n\n<b>第一行</b>\n第二行',
     createdAt: '2026-01-02T00:00:00.000Z',
     updatedAt: '2026-01-03T00:00:00.000Z',
   });
@@ -80,7 +82,9 @@ it('preserves the list and shares preview data with the detail page', async () =
   expect(drawer.getByText('草稿')).toBeVisible();
   expect(drawer.getByText(/^创建于/)).toBeVisible();
   expect(drawer.getByText(/^更新于/)).toBeVisible();
-  expect(drawer.getByRole('article').textContent).toBe(article.content);
+  expect(await drawer.findByRole('heading', { name: '正文小节', level: 2 })).toBeVisible();
+  expect(drawer.getByText(/<b>第一行<\/b>/)).toBeVisible();
+  expect(drawer.getByRole('article').querySelector('br')).toBeInTheDocument();
   expect(drawer.getByRole('button', { name: '编辑文章' })).toBeEnabled();
 
   await user.click(drawer.getByRole('button', { name: '关闭预览' }));
@@ -93,6 +97,7 @@ it('preserves the list and shares preview data with the detail page', async () =
   const reopened = within(screen.getByRole('dialog'));
   await user.click(reopened.getByRole('button', { name: '查看完整详情' }));
   expect(await screen.findByRole('heading', { name: article.title, level: 1 })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: '正文小节', level: 2 })).toBeVisible();
   expect(router.state.location.state).toEqual({ from: '/admin/articles' + search });
   expect(detailRequest).toHaveBeenCalledTimes(2);
 }, 15_000);
@@ -132,7 +137,7 @@ it('keeps cached content during a background refresh and after a temporary failu
   renderPreview(client);
   const drawer = within(screen.getByRole('dialog'));
   expect(drawer.getByRole('status')).toHaveTextContent('正在刷新文章');
-  expect(drawer.getByText(article.content)).toBeVisible();
+  expect(await drawer.findByText(article.content)).toBeVisible();
   finishResponse();
   expect(await drawer.findByText('刷新失败')).toBeVisible();
   expect(drawer.getByText(article.content)).toBeVisible();

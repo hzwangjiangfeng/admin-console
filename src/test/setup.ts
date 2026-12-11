@@ -31,5 +31,8 @@ globalThis.ResizeObserver = class {
   disconnect() {}
 };
 HTMLElement.prototype.scrollIntoView = vi.fn();
+// CodeMirror measures text selections using layout APIs that jsdom does not implement.
+Range.prototype.getClientRects = () => document.body.getClientRects();
+Range.prototype.getBoundingClientRect = () => new DOMRect();
 const originalComputedStyle = window.getComputedStyle;
 window.getComputedStyle = (element) => originalComputedStyle(element);

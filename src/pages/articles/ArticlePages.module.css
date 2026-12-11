@@ -113,12 +113,12 @@
   margin-bottom: 16px;
 }
 .body {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-size: 15px;
-  line-height: 1.9;
-  color: var(--secondary);
+  min-width: 0;
   margin-top: 28px;
+}
+.body :global(.md-editor-previewOnly) {
+  --md-bk-color: transparent;
+  overflow-wrap: anywhere;
 }
 .detailMeta {
   color: var(--muted);

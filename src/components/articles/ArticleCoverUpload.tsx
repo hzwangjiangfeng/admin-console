@@ -8,9 +8,9 @@ import ArticleCoverImage from './ArticleCoverImage';
 import styles from './ArticleCover.module.css';
 
 interface ArticleCoverUploadProps {
-  id?: string; // Form.Item 自动注入的字段 ID，用于关联 Form.Item 的 label 与 Upload.Dragger 的文件输入控件
-  value?: string | null; // Form.Item 自动注入的属性，表示当前 coverUrl 的值
-  onChange?(value: string | null): void; // Form.Item 自动注入的回调函数，用于更新 coverUrl 的值
+  id?: string; // Form.Item 自动注入的字段 ID，用于标识和定位上传空间
+  value?: string | null; // Form.Item 自动注入的属性，表示父组件中 coverUrl 的当前值
+  onChange?(value: string | null): void; // Form.Item 自动注入的回调函数，用于更新父组件中 coverUrl 的值
   onPendingChange(pending: boolean): void; // 回调函数，通知父组件是否存在待处理的上传任务
   disabled: boolean; // 是否禁用上传操作（创建或编辑期间会禁用）
 }
@@ -31,7 +31,7 @@ export default function ArticleCoverUpload({
   // 当前正在上传的文件对象及其本地临时预览 URL，用于在上传过程中显示预览图像
   const active = useRef<{ file: RcFile; previewUrl: string } | null>(null);
 
-  // 清空 active.current 并释放本地临时预览地址
+  /* 清空 active.current 并释放本地临时预览地址 */
   // useCallback 用于保持 releasePreview 的函数引用稳定，避免普通重新渲染导致这个 Effect 不必要地重新执行清理
   const releasePreview = useCallback(() => {
     const upload = active.current;
@@ -157,7 +157,7 @@ export default function ArticleCoverUpload({
       <Upload.Dragger
         className={styles.upload}
         ref={uploadRef} // 上传控件的引用，用于访问其内部方法和属性
-        id={id} // Form.Item 自动注入的字段 ID，用于关联 Form.Item 的 label 与 Upload.Dragger 的文件输入控件
+        id={id} // Form.Item 自动注入的字段 ID
         action="/api/admin/uploads/images" // 上传接口地址
         name="file" // 上传文件在 HTTP 请求体中的字段名称
         aria-label={value ? '更换封面' : '选择封面'}

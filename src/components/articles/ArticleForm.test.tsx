@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { it, expect, vi } from 'vitest';
 import { AppProviders } from '../../app/AppProviders';
+import { ThemeProvider } from '../../app/ThemeProvider';
 import { createAppQueryClient } from '../../lib/queryClient';
 import ArticleForm from './ArticleForm';
 import { channelStore } from '../../mocks/data/channels';
@@ -25,7 +26,8 @@ it('validates required fields and submits trimmed titles with unchanged body', a
   await user.type(screen.getByRole('textbox', { name: '标题' }), '  标题  ');
   await user.click(screen.getByRole('combobox', { name: '所属频道' }));
   await user.click(await screen.findByRole('option', { name: '技术' }));
-  await user.type(screen.getByRole('textbox', { name: '正文' }), '第一行{enter}第二行');
+  await user.click(screen.getByRole('textbox', { name: '正文' }));
+  await user.paste('第一行\n第二行');
   await user.click(screen.getByRole('button', { name: '提交' }));
   await waitFor(() =>
     expect(onSubmit).toHaveBeenCalledWith({
@@ -47,6 +49,7 @@ it('keeps a mounted draft when initial values change and disables pending submit
       onSubmit={onSubmit}
       onCancel={() => {}}
     />,
+    { wrapper: ThemeProvider },
   );
   await user.clear(screen.getByRole('textbox', { name: '标题' }));
   await user.type(screen.getByRole('textbox', { name: '标题' }), '我的草稿');
@@ -61,6 +64,7 @@ it('keeps a mounted draft when initial values change and disables pending submit
   );
   expect(screen.getByRole('textbox', { name: '标题' })).toHaveValue('我的草稿');
   expect(screen.getByRole('button', { name: '提交' })).toBeDisabled();
+  expect(screen.getByRole('textbox', { name: '正文' })).toHaveAttribute('contenteditable', 'false');
 });
 it('maps server field errors without resetting entered content', async () => {
   render(
@@ -72,6 +76,7 @@ it('maps server field errors without resetting entered content', async () => {
       onSubmit={async () => {}}
       onCancel={() => {}}
     />,
+    { wrapper: ThemeProvider },
   );
   await waitFor(() => expect(screen.getByText('服务器标题错误')).toBeVisible());
   expect(screen.getByRole('textbox', { name: '标题' })).toHaveValue('保留标题');

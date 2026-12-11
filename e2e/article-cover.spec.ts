@@ -9,7 +9,10 @@ const cover = {
   ),
 };
 
-test('uploads, displays, copies and removes an article cover in one session', async ({ page }) => {
+test('uploads, displays across tabs, copies and removes an article cover', async ({
+  page,
+  context,
+}) => {
   await page.goto('/admin/articles/new');
   const picker = page.locator('input[type="file"]');
   await page.getByRole('textbox', { name: '标题', exact: true }).fill('文章封面验收');
@@ -55,6 +58,12 @@ test('uploads, displays, copies and removes an article cover in one session', as
   await drawer.getByRole('button', { name: '查看完整详情' }).click();
   await expect(page).toHaveURL('/admin/articles/36');
   await expect(image).toHaveAttribute('src', coverUrl!);
+  const detail = await context.newPage();
+  await detail.goto('/admin/articles/36');
+  const savedCover = detail.getByRole('img', { name: '文章封面', exact: true });
+  await expect(savedCover).toHaveAttribute('src', coverUrl!);
+  await expect.poll(() => savedCover.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
+  await detail.close();
   await page.getByRole('button', { name: '返回列表' }).click();
 
   await row.getByRole('link', { name: '编辑', exact: true }).click();

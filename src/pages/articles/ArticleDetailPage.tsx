@@ -1,6 +1,7 @@
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { Alert, Button, Card, Skeleton, Tag } from 'antd';
 import ArticleCoverImage from '../../components/articles/ArticleCoverImage';
+import ArticleMarkdownPreview from '../../components/articles/ArticleMarkdownPreview';
 import ArticleStatusTag from '../../components/articles/ArticleStatusTag';
 import ChannelQueryError from '../../components/channels/ChannelQueryError';
 import { useChannelListQuery } from '../../hooks/channels/useChannelQueries';
@@ -105,7 +106,7 @@ function ArticleDetailSession({ id }: { id: number }) {
                 </span>
               </div>
               {article.coverUrl && <ArticleCoverImage src={article.coverUrl} />}
-              <article className={styles.body}>{article.content}</article>
+              <ArticleMarkdownPreview className={styles.body} content={article.content} />
             </>
           )
         )}

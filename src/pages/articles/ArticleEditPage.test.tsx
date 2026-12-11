@@ -49,8 +49,10 @@ it('returns to the list after restoring article content with Windows line ending
   );
   const { user } = renderApp('/admin/articles/1/edit');
   const content = await screen.findByRole('textbox', { name: '正文' });
-  await user.type(content, 'X{Backspace}');
-  expect(content).toHaveValue('第一行\n第二行');
+  await user.click(content);
+  await user.paste('X');
+  await user.keyboard('{Backspace}');
+  expect(content).toHaveTextContent('第一行第二行');
 
   await user.click(screen.getByRole('button', { name: '返回列表' }));
   expect(await screen.findByRole('heading', { name: '文章列表' })).toBeVisible();

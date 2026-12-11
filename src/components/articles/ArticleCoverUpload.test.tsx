@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
+import { ThemeProvider } from '../../app/ThemeProvider';
 import { channelStore } from '../../mocks/data/channels';
 import ArticleForm from './ArticleForm';
 
@@ -51,6 +52,7 @@ it('keeps the latest valid cover after a failed replacement and ignores supersed
       onSubmit={onSubmit}
       onCancel={() => {}}
     />,
+    { wrapper: ThemeProvider },
   );
   const picker = () => container.querySelector<HTMLInputElement>('input[type="file"]')!;
   const submit = screen.getByRole('button', { name: '提交' });

@@ -1,7 +1,7 @@
 import { delay, http, HttpResponse } from 'msw';
 import { getCoverFileError } from '../utils/articles/cover';
+import { mockStorageError, readMockImage, saveMockImage } from './data/storage';
 
-const images = new Map<string, Blob>();
 const imagePath = '/api/uploads/images';
 
 export const uploadHandlers = [
@@ -18,14 +18,22 @@ export const uploadHandlers = [
     if (import.meta.env.DEV && import.meta.env.MODE === 'development') await delay(3000);
 
     const id = globalThis.crypto.randomUUID();
-    images.set(id, file);
+    try {
+      await saveMockImage(id, file);
+    } catch {
+      return mockStorageError();
+    }
     return HttpResponse.json({ url: `${imagePath}/${id}` }, { status: 201 });
   }),
   http.get(`*${imagePath}/:id`, async ({ params }) => {
-    const file = images.get(String(params.id));
-    if (!file) return new HttpResponse(null, { status: 404 });
-    return HttpResponse.arrayBuffer(await file.arrayBuffer(), {
-      headers: { 'Content-Type': file.type },
-    });
+    try {
+      const file = await readMockImage(String(params.id));
+      if (!file) return new HttpResponse(null, { status: 404 });
+      return HttpResponse.arrayBuffer(await file.arrayBuffer(), {
+        headers: { 'Content-Type': file.type },
+      });
+    } catch {
+      return mockStorageError();
+    }
   }),
 ];

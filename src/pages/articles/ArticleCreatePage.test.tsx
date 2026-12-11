@@ -12,7 +12,8 @@ async function fill(user: ReturnType<typeof userEvent.setup>) {
   await user.type(await screen.findByRole('textbox', { name: '标题' }), '新文章');
   await user.click(screen.getByRole('combobox', { name: '所属频道' }));
   await user.click(await screen.findByRole('option', { name: '技术' }));
-  await user.type(screen.getByRole('textbox', { name: '正文' }), '正文');
+  await user.click(screen.getByRole('textbox', { name: '正文' }));
+  await user.paste('## 正文');
 }
 it('returns to default list and opens the exact created article from persistent success feedback', async () => {
   const { user, router } = renderApp('/admin/articles/new');
@@ -64,6 +65,13 @@ it('keeps the draft and prompts before leaving if a pending create fails', async
   await fill(user);
   await user.click(screen.getByRole('button', { name: '提交' }));
   await waitFor(() => expect(started).toBe(true));
+  const body = screen.getByRole('textbox', { name: '正文' });
+  const bold = screen.getByRole('button', { name: '加粗' });
+  expect(body).toHaveAttribute('contenteditable', 'false');
+  expect(bold).toBeDisabled();
+  await user.click(bold);
+  await user.keyboard('{Control>}b{/Control}');
+  expect(body).toHaveTextContent(/^## 正文$/);
   const cancel = screen.getByRole('button', { name: '取消' });
   expect(cancel).toBeEnabled();
   await user.click(cancel);
@@ -77,6 +85,9 @@ it('keeps the draft and prompts before leaving if a pending create fails', async
   release();
   expect(await screen.findByText('网络连接失败，请检查网络后重试')).toBeVisible();
   expect(screen.getByRole('textbox', { name: '标题' })).toHaveValue('新文章');
+  expect(body).toHaveTextContent(/^## 正文$/);
+  expect(body).toHaveAttribute('contenteditable', 'true');
+  expect(bold).toBeEnabled();
   await user.click(screen.getByRole('link', { name: '文章管理' }));
   await waitFor(() =>
     expect(screen.getByRole('dialog', { name: '存在未保存的修改' })).toBeVisible(),
@@ -148,13 +159,17 @@ it('uses fresh copy data, truncates the title without splitting an emoji, and ca
   );
   const client = createAppQueryClient();
   const prefix = `${'文'.repeat(93)}😀`;
-  client.setQueryData(articleKeys.detail(1), makeArticle({ title: `${prefix}😀😀` }));
+  client.setQueryData(
+    articleKeys.detail(1),
+    makeArticle({ title: `${prefix}😀😀`, content: '## 复制正文' }),
+  );
   const from = '/admin/articles?status=published&page=2&sortOrder=asc';
   const { user, router } = renderApp('/admin/articles/new?copyFrom=1', {
     client,
     entries: [{ pathname: '/admin/articles/new', search: '?copyFrom=1', state: { from } }],
   });
   expect(await screen.findByRole('textbox', { name: '标题' })).toHaveValue(`${prefix}（副本）`);
+  expect(screen.getByRole('textbox', { name: '正文' })).toHaveTextContent(/^## 复制正文$/);
   await user.click(screen.getByRole('button', { name: '取消' }));
 
   expect(router.state.location.pathname + router.state.location.search).toBe(from);

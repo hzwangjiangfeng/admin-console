@@ -91,6 +91,10 @@ test('a channel can be created, renamed and disabled while its article still wor
   await expect(page).toHaveURL('/admin/articles?channelId=4');
 
   await page.reload();
+  await expect(row.getByText('前端工程', { exact: true })).toBeVisible();
+  await expect(row.getByText('已发布', { exact: true })).toBeVisible();
+
+  await page.goto('/admin/articles?channelId=999');
   await expect(page.getByText('频道不存在')).toBeVisible();
   await page.getByRole('button', { name: '清除频道筛选' }).click();
   await expect(page).not.toHaveURL(/channelId/);

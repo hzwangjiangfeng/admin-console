@@ -2,8 +2,7 @@ import { http, HttpResponse } from 'msw';
 import { ARTICLE_STATUS_NEXT } from '../constants/articleStatuses';
 import type { Article, FieldErrors } from '../types/articles';
 import { summarizeArticles } from './articleStats';
-import { articleStore } from './data/articles';
-import { channelStore } from './data/channels';
+import { withMockData } from './data/storage';
 import {
   isArticleDateField,
   normalizeArticleParams,
@@ -38,42 +37,48 @@ export const articleHandlers = [
       return malformed();
     }
 
-    const filtered = articleStore.articles.filter((a) => {
-      if (isArticleDateField(dateField)) {
-        const time = Date.parse(a[dateField]);
-        if (!(time >= startTime && time < endTime)) return false;
-      }
-      return (
-        (!p.keyword || a.title.includes(p.keyword)) &&
-        (p.channelId === null || a.channelId === p.channelId) &&
-        (p.status === null || a.status === p.status)
+    return withMockData('readonly', ({ articleStore }) => {
+      const filtered = articleStore.articles.filter((a) => {
+        if (isArticleDateField(dateField)) {
+          const time = Date.parse(a[dateField]);
+          if (!(time >= startTime && time < endTime)) return false;
+        }
+        return (
+          (!p.keyword || a.title.includes(p.keyword)) &&
+          (p.channelId === null || a.channelId === p.channelId) &&
+          (p.status === null || a.status === p.status)
+        );
+      });
+      const direction = p.sortOrder === 'desc' ? -1 : 1;
+      filtered.sort(
+        (a, b) => direction * (Date.parse(a[p.sortBy]) - Date.parse(b[p.sortBy]) || a.id - b.id),
       );
+      const start = (p.page - 1) * p.pageSize;
+      const items = filtered
+        .slice(start, start + p.pageSize)
+        .map(({ id, title, channelId, coverUrl, status, createdAt, updatedAt }) => ({
+          id,
+          title,
+          channelId,
+          coverUrl,
+          status,
+          createdAt,
+          updatedAt,
+        }));
+      return HttpResponse.json({ items, total: filtered.length });
     });
-    const direction = p.sortOrder === 'desc' ? -1 : 1;
-    filtered.sort(
-      (a, b) => direction * (Date.parse(a[p.sortBy]) - Date.parse(b[p.sortBy]) || a.id - b.id),
-    );
-    const start = (p.page - 1) * p.pageSize;
-    const items = filtered
-      .slice(start, start + p.pageSize)
-      .map(({ id, title, channelId, coverUrl, status, createdAt, updatedAt }) => ({
-        id,
-        title,
-        channelId,
-        coverUrl,
-        status,
-        createdAt,
-        updatedAt,
-      }));
-    return HttpResponse.json({ items, total: filtered.length });
   }),
   http.get('*/api/admin/articles/stats', () =>
-    HttpResponse.json(summarizeArticles(articleStore.articles)),
+    withMockData('readonly', ({ articleStore }) =>
+      HttpResponse.json(summarizeArticles(articleStore.articles)),
+    ),
   ),
-  http.get('*/api/admin/articles/:id', ({ params }) => {
-    const article = articleStore.articles.find((a) => a.id === parseArticleId(String(params.id)));
-    return article ? HttpResponse.json(article) : notFound();
-  }),
+  http.get('*/api/admin/articles/:id', ({ params }) =>
+    withMockData('readonly', ({ articleStore }) => {
+      const article = articleStore.articles.find((a) => a.id === parseArticleId(String(params.id)));
+      return article ? HttpResponse.json(article) : notFound();
+    }),
+  ),
   http.post('*/api/admin/articles', async ({ request }) => {
     let input: unknown;
     try {
@@ -81,18 +86,20 @@ export const articleHandlers = [
     } catch {
       return malformed();
     }
-    const result = validateArticleInput(input, 'create', { channels: channelStore.channels });
-    if (!result.ok) return validationError(result.fieldErrors, result.formError);
-    const now = new Date().toISOString();
-    const article: Article = {
-      ...result.values,
-      id: articleStore.nextId++,
-      status: 'draft',
-      createdAt: now,
-      updatedAt: now,
-    };
-    articleStore.articles.push(article);
-    return HttpResponse.json(article, { status: 201 });
+    return withMockData('readwrite', ({ articleStore, channelStore }) => {
+      const result = validateArticleInput(input, 'create', { channels: channelStore.channels });
+      if (!result.ok) return validationError(result.fieldErrors, result.formError);
+      const now = new Date().toISOString();
+      const article: Article = {
+        ...result.values,
+        id: articleStore.nextId++,
+        status: 'draft',
+        createdAt: now,
+        updatedAt: now,
+      };
+      articleStore.articles.push(article);
+      return HttpResponse.json(article, { status: 201 });
+    });
   }),
   http.patch('*/api/admin/articles/:id', async ({ params, request }) => {
     let input: unknown;
@@ -101,35 +108,39 @@ export const articleHandlers = [
     } catch {
       return malformed();
     }
-    const article = articleStore.articles.find((a) => a.id === parseArticleId(String(params.id)));
-    if (!article) return notFound();
-    const result = validateArticleInput(input, 'update', {
-      channels: channelStore.channels,
-      retainedChannelId: article.channelId,
+    return withMockData('readwrite', ({ articleStore, channelStore }) => {
+      const article = articleStore.articles.find((a) => a.id === parseArticleId(String(params.id)));
+      if (!article) return notFound();
+      const result = validateArticleInput(input, 'update', {
+        channels: channelStore.channels,
+        retainedChannelId: article.channelId,
+      });
+      if (!result.ok) return validationError(result.fieldErrors, result.formError);
+      if (
+        result.values.status !== undefined &&
+        ARTICLE_STATUS_NEXT[article.status] !== result.values.status
+      )
+        return HttpResponse.json(
+          { code: 'INVALID_STATUS_TRANSITION', message: '当前状态不支持此操作' },
+          { status: 409 },
+        );
+      Object.assign(article, result.values, { updatedAt: new Date().toISOString() });
+      return HttpResponse.json(article);
     });
-    if (!result.ok) return validationError(result.fieldErrors, result.formError);
-    if (
-      result.values.status !== undefined &&
-      ARTICLE_STATUS_NEXT[article.status] !== result.values.status
-    )
-      return HttpResponse.json(
-        { code: 'INVALID_STATUS_TRANSITION', message: '当前状态不支持此操作' },
-        { status: 409 },
-      );
-    Object.assign(article, result.values, { updatedAt: new Date().toISOString() });
-    return HttpResponse.json(article);
   }),
-  http.delete('*/api/admin/articles/:id', ({ params }) => {
-    const index = articleStore.articles.findIndex(
-      (a) => a.id === parseArticleId(String(params.id)),
-    );
-    if (index === -1) return notFound();
-    if (articleStore.articles[index].status === 'published')
-      return HttpResponse.json(
-        { code: 'ARTICLE_IS_PUBLISHED', message: '已发布文章不能删除，请先下架' },
-        { status: 409 },
+  http.delete('*/api/admin/articles/:id', ({ params }) =>
+    withMockData('readwrite', ({ articleStore }) => {
+      const index = articleStore.articles.findIndex(
+        (a) => a.id === parseArticleId(String(params.id)),
       );
-    articleStore.articles.splice(index, 1);
-    return new HttpResponse(null, { status: 204 });
-  }),
+      if (index === -1) return notFound();
+      if (articleStore.articles[index].status === 'published')
+        return HttpResponse.json(
+          { code: 'ARTICLE_IS_PUBLISHED', message: '已发布文章不能删除，请先下架' },
+          { status: 409 },
+        );
+      articleStore.articles.splice(index, 1);
+      return new HttpResponse(null, { status: 204 });
+    }),
+  ),
 ];

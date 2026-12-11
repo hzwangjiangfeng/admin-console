@@ -5,6 +5,7 @@ import type { Channel } from '../../types/channels';
 import { canSelectChannel, getChannelName } from '../../utils/channels';
 import { validateArticleInput } from '../../utils/articles/validation';
 import ArticleCoverUpload from './ArticleCoverUpload';
+import ArticleMarkdownEditor from './ArticleMarkdownEditor';
 export interface ArticleFormProps {
   initialValues: Partial<ArticleFormValues>;
   channels: readonly Channel[] | undefined;
@@ -119,9 +120,8 @@ export default function ArticleForm({
         <ArticleCoverUpload disabled={isSubmitting} onPendingChange={handleCoverPendingChange} />
       </Form.Item>
 
-      {/* 正文：使用多行文本框编写文章内容 */}
       <Form.Item label="正文" name="content" rules={[rule('content')]}>
-        <Input.TextArea rows={12} placeholder="在这里写下正文，支持换行…" />
+        <ArticleMarkdownEditor disabled={isSubmitting} />
       </Form.Item>
 
       {/* 表单操作：提交时校验表单，取消时调用页面传入的回调 */}
