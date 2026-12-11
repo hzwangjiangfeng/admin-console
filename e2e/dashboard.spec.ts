@@ -9,7 +9,12 @@ test('shows article aggregates and refreshes the dashboard after publishing from
   const dashboardNav = page.getByRole('link', { name: '数据看板', exact: true });
   const articlesNav = page.getByRole('link', { name: '文章管理', exact: true });
   await expect(dashboardNav).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByText('工作空间 / 数据看板')).toBeVisible();
+  const breadcrumb = page.getByRole('navigation', { name: '面包屑导航' });
+  await expect(breadcrumb.getByText('工作空间', { exact: true })).toBeVisible();
+  await expect(breadcrumb.getByText('数据看板', { exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
   await expect(page.getByRole('link', { name: '文章总数 35' })).toBeVisible();
   await expect(page.getByRole('link', { name: '已发布 12' })).toHaveAttribute(
     'href',

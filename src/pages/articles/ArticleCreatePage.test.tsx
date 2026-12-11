@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import type userEvent from '@testing-library/user-event';
 import { it, expect, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -88,7 +88,11 @@ it('keeps the draft and prompts before leaving if a pending create fails', async
   expect(body).toHaveTextContent(/^## 正文$/);
   expect(body).toHaveAttribute('contenteditable', 'true');
   expect(bold).toBeEnabled();
-  await user.click(screen.getByRole('link', { name: '文章管理' }));
+  await user.click(
+    within(screen.getByRole('navigation', { name: '后台导航' })).getByRole('link', {
+      name: '文章管理',
+    }),
+  );
   await waitFor(() =>
     expect(screen.getByRole('dialog', { name: '存在未保存的修改' })).toBeVisible(),
   );
@@ -188,7 +192,7 @@ it('waits for stale copy data to refresh and keeps later user edits', async () =
     updatedAt: Date.now() - 61_000,
   });
   const { user } = renderApp('/admin/articles/new?copyFrom=1', { client });
-  await screen.findByRole('heading', { name: '新增文章' });
+  await screen.findByRole('heading', { name: '复制文章' });
   expect(screen.queryByRole('textbox', { name: '标题' })).not.toBeInTheDocument();
   resolveSource(makeArticle({ title: '最新标题' }));
 
@@ -212,6 +216,10 @@ it.each(['', 'abc'])(
   async (value) => {
     renderApp(`/admin/articles/new?copyFrom=${value}`);
     expect(await screen.findByText('无效的复制来源')).toBeVisible();
+    expect(screen.getByRole('heading', { name: '复制文章' })).toBeVisible();
+    expect(
+      within(screen.getByRole('navigation', { name: '面包屑导航' })).getByText('复制文章'),
+    ).toHaveAttribute('aria-current', 'page');
     expect(screen.queryByRole('textbox', { name: '标题' })).not.toBeInTheDocument();
   },
 );

@@ -1,6 +1,7 @@
 import { useState, useSyncExternalStore } from 'react';
 import { Select, Tooltip } from 'antd';
-import { matchPath, NavLink, Outlet, useLocation } from 'react-router';
+import { NavLink, Outlet } from 'react-router';
+import AdminBreadcrumb from '../components/AdminBreadcrumb';
 import { useTheme, type ThemeMode } from '../hooks/useTheme';
 import { PreferenceStorage } from '../lib/PreferenceStorage';
 import styles from './AdminLayout.module.css';
@@ -25,10 +26,6 @@ function subscribe(callback: () => void) {
 export default function AdminLayout() {
   // 读取共享的主题状态
   const { mode, selectMode } = useTheme();
-
-  // 找到当前路由对应的导航菜单项
-  const { pathname } = useLocation();
-  const currentSection = navigation.find(({ to }) => matchPath({ path: to, end: false }, pathname));
 
   // 桌面端侧边栏是否折叠：从 localStorage 中读取用户偏好
   const [desktopCollapsed, setDesktopCollapsed] = useState(
@@ -83,7 +80,7 @@ export default function AdminLayout() {
 
       {/* 工作区 */}
       <div className={styles.workspace}>
-        {/* 顶栏，包含桌面端折叠按钮和当前栏目名称 */}
+        {/* 顶栏，包含桌面端折叠按钮、面包屑和主题切换 */}
         <header className={styles.header}>
           {!isSmallScreen && (
             <button
@@ -101,7 +98,7 @@ export default function AdminLayout() {
               </svg>
             </button>
           )}
-          <span>工作空间{currentSection && ` / ${currentSection.label}`}</span>
+          <AdminBreadcrumb className={styles.breadcrumb} />
           <Select<ThemeMode>
             id="admin-theme-mode"
             className={styles.themeSelect}

@@ -1,5 +1,24 @@
 import { expect, test } from '@playwright/test';
 
+test('keeps the article breadcrumb usable at 320px in dark mode', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/admin/articles/new?copyFrom=1');
+
+  const breadcrumb = page.getByRole('navigation', { name: '面包屑导航' });
+  const returnLink = breadcrumb.getByRole('link', { name: '文章管理' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(breadcrumb.getByText('工作空间')).toBeHidden();
+  await expect(breadcrumb.getByText('复制文章')).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('heading', { name: '复制文章' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: '标题' })).toHaveValue('React 实践 01（副本）');
+  await expect(returnLink).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('combobox', { name: '主题模式' })).toBeInViewport({ ratio: 1 });
+  await returnLink.click();
+  await expect(page).toHaveURL('/admin/articles');
+  await expect(breadcrumb.getByText('工作空间')).toBeVisible();
+});
+
 test('keeps the edit draft and the desktop preference across the narrow breakpoint', async ({
   page,
 }) => {

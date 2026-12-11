@@ -9,7 +9,7 @@ import { useChannelListQuery } from '../../hooks/channels/useChannelQueries';
 import { useCreateArticleMutation } from '../../hooks/articles/useArticleMutations';
 import { useArticleDetailQuery } from '../../hooks/articles/useArticleQueries';
 import { parseArticleId } from '../../utils/articles/listParams';
-import { getArticleListReturnTo } from '../../utils/articles/navigation';
+import { getArticleCreateTitle, getArticleListReturnTo } from '../../utils/articles/navigation';
 import { ARTICLE_FIELD_LIMITS } from '../../utils/articles/validation';
 import type { ArticleFormValues } from '../../types/articles';
 import styles from './ArticlePages.module.css';
@@ -79,11 +79,11 @@ function ArticleCreateSession({ sourceId }: { sourceId: number | null | undefine
 
   return (
     <section>
-      {/* 页面头部：新增文章的标题和简介 */}
+      {/* 页面头部：新增或复制文章的标题和简介 */}
       <div className={styles.pageHeader}>
         <div>
-          <div className={styles.eyebrow}>CREATE ARTICLE</div>
-          <h1>新增文章</h1>
+          <div className={styles.eyebrow}>{isCopy ? 'COPY ARTICLE' : 'CREATE ARTICLE'}</div>
+          <h1>{getArticleCreateTitle(isCopy)}</h1>
           <p className={styles.subtitle}>
             {isCopy ? '基于已有文章创建草稿。' : '将新的想法整理成文章。'}
           </p>

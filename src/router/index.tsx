@@ -1,6 +1,8 @@
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router';
 import App from '../App';
+import type { AdminBreadcrumbHandle } from '../components/AdminBreadcrumb';
 import AdminLayout from '../layouts/AdminLayout';
+import { getArticleCreateTitle } from '../utils/articles/navigation';
 
 function RedirectToArticleList() {
   return <Navigate to="/admin/articles" replace />;
@@ -17,36 +19,46 @@ export const routes: RouteObject[] = [
         children: [
           {
             path: 'dashboard',
+            // satisfies 是 TypeScript 的类型检查运算符，用于检查这个对象是否符合 AdminBreadcrumbHandle 的类型要求
+            handle: { breadcrumb: '数据看板' } satisfies AdminBreadcrumbHandle,
             lazy: async () => ({
               Component: (await import('../pages/dashboard/DashboardPage')).default,
             }),
           },
           {
             path: 'channels',
+            handle: { breadcrumb: '频道管理' } satisfies AdminBreadcrumbHandle,
             lazy: async () => ({
               Component: (await import('../pages/channels/ChannelListPage')).default,
             }),
           },
           {
+            path: 'articles',
+            handle: { breadcrumb: '文章管理' } satisfies AdminBreadcrumbHandle,
+            lazy: async () => ({
+              Component: (await import('../pages/articles/ArticleListPage')).default,
+            }),
+          },
+          {
             path: 'articles/:id/edit',
+            handle: { section: 'articles', breadcrumb: '编辑文章' } satisfies AdminBreadcrumbHandle,
             lazy: async () => ({
               Component: (await import('../pages/articles/ArticleEditPage')).default,
             }),
           },
           {
             path: 'articles/new',
+            handle: {
+              section: 'articles',
+              breadcrumb: (search) => getArticleCreateTitle(search.has('copyFrom')),
+            } satisfies AdminBreadcrumbHandle,
             lazy: async () => ({
               Component: (await import('../pages/articles/ArticleCreatePage')).default,
             }),
           },
           {
-            path: 'articles',
-            lazy: async () => ({
-              Component: (await import('../pages/articles/ArticleListPage')).default,
-            }),
-          },
-          {
             path: 'articles/:id',
+            handle: { section: 'articles', breadcrumb: '文章详情' } satisfies AdminBreadcrumbHandle,
             lazy: async () => ({
               Component: (await import('../pages/articles/ArticleDetailPage')).default,
             }),

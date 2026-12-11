@@ -16,3 +16,7 @@ export function getArticleListReturnTo(state: unknown): string {
 export function createArticleListState(location: { pathname: string; search: string }) {
   return { from: getArticleListReturnTo({ from: location.pathname + location.search }) };
 }
+
+export function getArticleCreateTitle(isCopy: boolean) {
+  return isCopy ? '复制文章' : '新增文章';
+}

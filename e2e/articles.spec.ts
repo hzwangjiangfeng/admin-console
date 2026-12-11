@@ -43,6 +43,11 @@ test('closes article preview with Escape or the mask and restores focus', async 
   await selection.check();
   await preview.click();
   await expect(drawer.getByRole('heading', { name: 'React 实践 25' })).toBeVisible();
+  const breadcrumb = page.getByRole('navigation', { name: '面包屑导航', includeHidden: true });
+  await expect(breadcrumb.getByText('文章管理', { exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
   await page.keyboard.press('Escape');
   await expect(drawer).toBeHidden();
   await expect(preview).toBeFocused();
@@ -127,7 +132,10 @@ test('protects an edited draft on sidebar navigation and browser back', async ({
   await content.fill('尚未保存的正文');
 
   const dialog = page.getByRole('dialog', { name: '存在未保存的修改' });
-  await page.getByRole('link', { name: '文章管理', exact: true }).click();
+  await page
+    .getByRole('navigation', { name: '后台导航' })
+    .getByRole('link', { name: '文章管理', exact: true })
+    .click();
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: '继续编辑' }).click();
   await expect(content).toHaveText('尚未保存的正文');
@@ -137,6 +145,36 @@ test('protects an edited draft on sidebar navigation and browser back', async ({
   await expect(page).toHaveURL(/\/edit$/);
   await dialog.getByRole('button', { name: '放弃修改并离开' }).click();
   await expect(page).toHaveURL(source);
+});
+test('protects the draft and restores the source list from the breadcrumb', async ({ page }) => {
+  const source = '/admin/articles?page=2&pageSize=5&keyword=React&sortOrder=desc';
+  await page.goto(source);
+  await page
+    .getByRole('row')
+    .filter({ has: page.getByRole('link', { name: 'React 实践 25', exact: true }) })
+    .getByRole('link', { name: '编辑', exact: true })
+    .click();
+
+  const breadcrumb = page.getByRole('navigation', { name: '面包屑导航' });
+  await expect(breadcrumb.getByText('编辑文章', { exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  const returnLink = breadcrumb.getByRole('link', { name: '文章管理' });
+  await expect(returnLink).toHaveAttribute('href', source);
+  const content = page.getByRole('textbox', { name: '正文', exact: true });
+  await content.fill('保留这段正文');
+
+  const dialog = page.getByRole('dialog', { name: '存在未保存的修改' });
+  await returnLink.click();
+  await dialog.getByRole('button', { name: '继续编辑' }).click();
+  await expect(content).toHaveText('保留这段正文');
+  await returnLink.click();
+  await dialog.getByRole('button', { name: '放弃修改并离开' }).click();
+
+  await expect(page).toHaveURL(source);
+  await expect(page.getByRole('textbox', { name: '标题关键词' })).toHaveValue('React');
+  await expect(page.getByRole('link', { name: 'React 实践 25', exact: true })).toBeVisible();
 });
 test('uses the browser leave prompt when reloading a new draft', async ({ page }) => {
   await page.goto('/admin/articles/new');
@@ -213,6 +251,15 @@ test('batch publishes draft and archived articles, then takes them down', async 
 });
 test('direct detail and editor links fall back to the default list', async ({ page }) => {
   await page.goto('/admin/articles/1');
+  const breadcrumb = page.getByRole('navigation', { name: '面包屑导航' });
+  await expect(breadcrumb.getByText('文章详情', { exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await expect(breadcrumb.getByRole('link', { name: '文章管理' })).toHaveAttribute(
+    'href',
+    '/admin/articles',
+  );
   await page.getByRole('button', { name: '返回列表', exact: true }).click();
   await expect(page).toHaveURL('http://127.0.0.1:5173/admin/articles');
   await page.goto('/admin/articles/1/edit');

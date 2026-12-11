@@ -1,17 +1,16 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
-import { MemoryRouter } from 'react-router';
+import { createMemoryRouter, RouterProvider } from 'react-router';
 import { AppProviders } from '../app/AppProviders';
 import { createAppQueryClient } from '../lib/queryClient';
 import AdminLayout from './AdminLayout';
 
 function renderLayout() {
+  const router = createMemoryRouter([{ path: '/', Component: AdminLayout }]);
   return render(
     <AppProviders queryClient={createAppQueryClient()}>
-      <MemoryRouter>
-        <AdminLayout />
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </AppProviders>,
   );
 }

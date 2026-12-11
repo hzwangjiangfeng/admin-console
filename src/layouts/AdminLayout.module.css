@@ -62,6 +62,11 @@
   color: var(--muted);
   font-size: 13px;
 }
+.header .breadcrumb {
+  min-width: 0;
+  font-size: inherit;
+  white-space: nowrap;
+}
 .main {
   padding: 36px;
   max-width: 1440px;
@@ -106,6 +111,20 @@
   }
   .header {
     padding: 0 18px;
+  }
+}
+
+@media (max-width: 420px) {
+  .header {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .breadcrumb ol:has(a) > li:first-child,
+  .breadcrumb ol:has(a) > li:first-child + li[aria-hidden='true'] {
+    display: none;
+  }
+  .header .breadcrumb li[aria-hidden='true'] {
+    margin-inline: 4px;
   }
 }
 
