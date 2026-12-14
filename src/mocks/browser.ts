@@ -1,8 +1,9 @@
 import { focusManager } from '@tanstack/react-query';
 import { setupWorker } from 'msw/browser';
+import { authHandlers } from './auth.handlers';
 import { handlers } from './handlers';
 
-const worker = setupWorker(...handlers);
+const worker = setupWorker(...authHandlers, ...handlers);
 
 function reactivateMockClient(activeWorker: ServiceWorker) {
   return new Promise<void>((resolve) => {

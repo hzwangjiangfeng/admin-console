@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import { Alert, Button, Flex, Typography, Upload } from 'antd';
 import type { UploadFile, UploadProps, UploadRef } from 'antd';
 import type { RcFile } from 'antd/es/upload';
 import { isRecord } from '../../api/request';
+import { captureSessionExpiry } from '../../lib/authSession';
 import { coverAccept, getCoverFileError, isCoverUrl } from '../../utils/articles/cover';
 import ArticleCoverImage from './ArticleCoverImage';
 import styles from './ArticleCover.module.css';
@@ -22,6 +24,7 @@ export default function ArticleCoverUpload({
   onPendingChange,
   disabled,
 }: ArticleCoverUploadProps) {
+  const client = useContext(QueryClientContext);
   // 当前上传的文件对象，包含文件状态、进度、响应等信息
   const [file, setFile] = useState<UploadFile<unknown>>();
   // 当前上传文件的校验错误信息（如果有的话），用于在上传列表下方显示错误提示
@@ -193,6 +196,16 @@ export default function ArticleCoverUpload({
             ),
         }}
         beforeUpload={beforeUpload} // 上传之前执行的回调
+        customRequest={(options, { defaultRequest }) => {
+          const expire = client && captureSessionExpiry(client);
+          return defaultRequest({
+            ...options,
+            onError: (error, body) => {
+              if ('status' in error && error.status === 401) expire?.();
+              options.onError?.(error, body);
+            },
+          });
+        }}
         onChange={handleUploadChange} // 上传开始之后，状态变化（状态/进度）时执行的回调
       >
         <span>{value ? '点击更换封面，或拖拽图片到这里' : '点击选择封面，或拖拽图片到这里'}</span>

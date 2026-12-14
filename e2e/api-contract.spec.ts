@@ -12,25 +12,24 @@ test('bypassed Mock is an explicit recoverable error, not cached HTML success', 
     if (new URL(request.url()).pathname === '/api/admin/articles') apiRequests++;
   });
   await page.goto('/admin/articles');
-  await expect(page.getByRole('heading', { name: '文章列表', exact: true })).toBeVisible();
   expect(await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL)).toContain(
     'mockServiceWorker.js',
   );
-  await expect(page.getByRole('alert').filter({ hasText: '频道加载失败' })).toContainText(
-    'Mock 未接管 API 请求',
-  );
-  await expect(page.getByRole('alert').filter({ hasNotText: '频道加载失败' })).toContainText(
-    'Mock 未接管 API 请求',
-  );
-  expect(apiRequests).toBe(1);
+  await expect(page.getByRole('alert')).toContainText('Mock 未接管 API 请求');
+  expect(apiRequests).toBe(0);
   await session.send('Network.setBypassServiceWorker', { bypass: false });
   await page.getByRole('button', { name: '重试', exact: true }).click();
-  await page.getByRole('button', { name: '重试频道' }).click();
+  await expect(page.getByRole('heading', { name: '文章列表', exact: true })).toBeVisible();
   const rows = page.locator('tbody tr[data-row-key]');
   await expect(rows).toHaveCount(10);
   await expect(rows.first()).toHaveAttribute('data-row-key', '35');
+  await session.send('Network.setBypassServiceWorker', { bypass: true });
   await page.getByRole('textbox', { name: '标题关键词' }).fill('React');
   await page.getByRole('button', { name: '查询', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Mock 未接管 API 请求');
+  expect(apiRequests).toBe(2);
+  await session.send('Network.setBypassServiceWorker', { bypass: false });
+  await page.getByRole('button', { name: '重试', exact: true }).click();
   await expect(rows).toHaveCount(10);
   await expect(page.getByText('共 18 篇', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '重置', exact: true }).click();

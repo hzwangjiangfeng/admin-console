@@ -1,8 +1,11 @@
 import { useState, useSyncExternalStore } from 'react';
-import { Select, Tooltip } from 'antd';
+import { App, Button, Select, Tooltip } from 'antd';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { NavLink, Outlet } from 'react-router';
+import { logout } from '../api/auth.api';
 import AdminBreadcrumb from '../components/AdminBreadcrumb';
 import { useTheme, type ThemeMode } from '../hooks/useTheme';
+import { endSession, sessionOptions } from '../lib/authSession';
 import { PreferenceStorage } from '../lib/PreferenceStorage';
 import styles from './AdminLayout.module.css';
 
@@ -24,6 +27,22 @@ function subscribe(callback: () => void) {
 }
 
 export default function AdminLayout() {
+  // 退出登录
+  const client = useQueryClient();
+  const { message } = App.useApp();
+  const { data: session } = useQuery({ ...sessionOptions, enabled: false });
+  const signOut = useMutation({
+    mutationFn: logout,
+    onMutate: () => client.getQueryData(sessionOptions.queryKey),
+    onSuccess: (_data, _input, previousSession) => {
+      if (client.getQueryData(sessionOptions.queryKey) === previousSession) {
+        endSession(client, 'signed-out');
+      }
+    },
+    onError: (error) => void message.error(error.message),
+    retry: false,
+  });
+
   // 读取共享的主题状态
   const { mode, selectMode } = useTheme();
 
@@ -111,12 +130,22 @@ export default function AdminLayout() {
               { value: 'dark', label: '深色模式' },
             ]}
           />
+          {session?.status === 'authenticated' && (
+            <div className={styles.account}>
+              <span className={styles.username} title={session.user.username}>
+                {session.user.username}
+              </span>
+              <Button size="small" onClick={() => signOut.mutate()} loading={signOut.isPending}>
+                退出登录
+              </Button>
+            </div>
+          )}
         </header>
 
         {/* 主内容区，显示演示模式提示并渲染当前子路由页面 */}
         <main className={styles.main}>
           {import.meta.env.VITE_DEMO_MODE === 'true' && (
-            <p role="status">演示模式：数据仅保存在当前页面内存中，刷新后恢复示例数据。</p>
+            <p role="status">演示模式：数据保存在当前浏览器中。</p>
           )}
           <Outlet />
         </main>

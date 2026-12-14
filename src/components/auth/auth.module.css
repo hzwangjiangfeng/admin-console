@@ -1,0 +1,25 @@
+.screen {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 24px;
+}
+
+.card {
+  width: min(100%, 400px);
+}
+
+.card h1 {
+  margin-bottom: 24px;
+}
+
+.notice {
+  margin-bottom: 20px;
+}
+
+.loading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--secondary);
+}

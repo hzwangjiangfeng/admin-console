@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-打开终端中 Vite 提供的地址，访问 `/admin/articles`。页面提供分页、筛选、排序、详情、新增、编辑和删除。正文当前按纯文本输入和展示。
+打开终端中 Vite 提供的地址，访问 `/admin/articles`。本地 Mock 和线上演示使用账号 `admin`、密码 `admin-demo`。登录后会返回原访问地址。文章列表提供分页、筛选、排序、详情、新增、编辑和删除。
 
 频道管理位于 `/admin/channels`，支持按名称搜索、新建、改名、启用、禁用和删除频道。点击关联文章数量可以打开该频道的文章列表。
 
@@ -27,7 +27,19 @@ npm run dev
 - 频道列表 GET 返回 `{ items }`。每项包含 `id`、`name`、`enabled`、`createdAt`、`updatedAt` 和 `articleCount`。新增 POST 接受 `{ name }`，更新 PATCH 接受 `name` 和/或 `enabled`，两者都返回保存后的频道。删除 DELETE 成功返回 `204`，仍有关联文章时返回 `409`。
 - 数据看板通过 `GET /api/admin/articles/stats` 获取全量聚合。响应包含 `total`、`published`、`draft`、`archived`、`byChannel: { channelId, count }[]` 和 `createdByMonth: { month, count }[]`。新增趋势基于当前文章的 `createdAt`，按北京时间返回含当月在内的最近 12 个自然月，月份使用 `YYYY-MM`，没有新增的月份补零。
 - 生产构建默认不会启动 MSW；设置 `VITE_DEMO_MODE=true` 可部署无后端的演示版。正式使用需要关闭演示模式并提供真实 `/api` 服务或反向代理。
-- 本项目不包含后端、服务器数据库、Redis、账号权限、富文本解析或自动保存。
+- 本仓库不包含真实认证后端、服务器数据库、Redis、角色权限或自动保存。
+
+### 登录接口
+
+正式环境沿用同源 `/api`。真实后端需要提供以下接口。
+
+| 接口                    | 请求与响应                                                                                         |
+| ----------------------- | -------------------------------------------------------------------------------------------------- |
+| `POST /api/auth/login`  | 接收 `{ username, password }`。成功返回 `{ id, username }` 并设置会话 Cookie。凭据错误返回 `401`。 |
+| `GET /api/auth/me`      | 会话有效时返回 `{ id, username }`，其中 `id` 为正整数。未登录或过期返回 `401`。                    |
+| `POST /api/auth/logout` | 撤销会话并清除 Cookie，成功返回 `204`。                                                            |
+
+后端为会话 Cookie 配置 `HttpOnly`、`Secure` 和合适的 `SameSite`，对写入请求实施 CSRF 防护，并对 `/api/admin/*` 逐请求鉴权。认证接口响应应禁止缓存。演示环境使用浏览器可读的 Mock Cookie 模拟会话，默认 8 小时有效，同站点的标签页共享。
 
 ### Mock 请求异常排查
 
@@ -100,9 +112,9 @@ npm run test:e2e -- --project=chromium
 3. 添加环境变量 `VITE_DEMO_MODE=true`，选中需要的 Production 和 Preview 环境，然后部署。修改环境变量后须重新部署。
 4. 打开 `/admin/articles`，验证列表、新增、编辑、删除及详情页刷新。
 
-仓库的 `vercel.json` 已配置 `/admin/*` 路由回退；API 路径不会被重写为 HTML。MSW 在浏览器启动时就绪后再挂载应用，`public/mockServiceWorker.js` 随静态资源发布。
+仓库的 `vercel.json` 已配置 `/login` 和 `/admin/*` 的路由回退；API 路径不会被重写为 HTML。MSW 在浏览器启动时就绪后再挂载应用，`public/mockServiceWorker.js` 随静态资源发布。
 
-演示模式无需后端或数据库。每个页面的 Mock 数据相互独立，刷新会恢复示例文章和频道。需要允许浏览器 Service Worker，且不要启用其 Bypass for network。
+演示模式无需后端或数据库。文章、频道和封面保存在同站点的 IndexedDB 中，刷新后仍可访问。需要允许浏览器 Service Worker，且不要启用其 Bypass for network。
 
 正式对接后端时移除 `VITE_DEMO_MODE` 或设为 `false`，并配置 `/api` 代理。所有 `VITE_` 变量都会进入浏览器代码，不能用于保存密钥。
 
