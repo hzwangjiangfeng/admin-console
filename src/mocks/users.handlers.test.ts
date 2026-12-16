@@ -53,18 +53,28 @@ it('filters and paginates users, rejects invalid fields and omits credentials', 
   await expect(resetPassword(created.id, '   ')).rejects.toMatchObject({ status: 422 });
 });
 
-it('protects the current administrator and the built-in demo account', async () => {
+it('only prevents administrators from deleting, disabling or changing the role of their own account', async () => {
   const second = await createUser({ ...account, role: 'admin' });
   await login(account);
-  for (const id of [1, second.id]) {
-    await expect(deleteUser(id)).rejects.toMatchObject({ status: 409 });
-    await expect(updateUser(id, { role: 'viewer' })).rejects.toMatchObject({ status: 409 });
-    await expect(updateUser(id, { status: 'disabled' })).rejects.toMatchObject({ status: 409 });
-  }
-  await expect(resetPassword(1, 'test')).rejects.toMatchObject({ status: 409 });
+  await expect(deleteUser(second.id)).rejects.toMatchObject({ status: 409 });
+  await expect(updateUser(second.id, { role: 'viewer' })).rejects.toMatchObject({ status: 409 });
+  await expect(updateUser(second.id, { status: 'disabled' })).rejects.toMatchObject({
+    status: 409,
+  });
   await expect(updateUser(second.id, { nickname: '昵称' })).resolves.toMatchObject({
     nickname: '昵称',
   });
+
+  const [admin] = (await list('keyword=admin')).items;
+  await resetPassword(admin.id, 'updated');
+  await expect(updateUser(admin.id, { role: 'viewer', status: 'disabled' })).resolves.toMatchObject(
+    {
+      role: 'viewer',
+      status: 'disabled',
+    },
+  );
+  await deleteUser(admin.id);
+  expect((await list('keyword=admin')).total).toBe(0);
 });
 
 it('checks current permissions on every request and revokes existing sessions on account changes', async () => {

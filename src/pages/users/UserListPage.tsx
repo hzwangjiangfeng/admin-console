@@ -20,7 +20,7 @@ import { createUser, deleteUser, getUsers, resetPassword, updateUser } from '../
 import { roleLabels, type Role } from '../../constants/permissions';
 import { usePermission } from '../../hooks/usePermission';
 import { sessionOptions, endSession } from '../../lib/authSession';
-import { demoAdminId } from '../../mocks/authDemo';
+import { isDemo } from '../../mocks/authDemo';
 import type { CreateUserInput, User } from '../../types/users';
 import { userParams } from '../../utils/users';
 import styles from './UserListPage.module.css';
@@ -30,9 +30,6 @@ const statuses = [
   { value: 'active', label: '已启用' },
   { value: 'disabled', label: '已禁用' },
 ];
-const demo =
-  (import.meta.env.DEV && import.meta.env.VITE_ENABLE_MOCK === 'true') ||
-  import.meta.env.VITE_DEMO_MODE === 'true';
 type Dialog =
   | { action: '新建用户' }
   | { action: '编辑用户' | '重置密码' | '启用用户' | '禁用用户' | '删除用户'; target: User };
@@ -154,8 +151,7 @@ export default function UserListPage() {
       title: '操作',
       width: 305,
       render: (_, row) => {
-        const builtin = demo && row.id === demoAdminId;
-        const locked = builtin || row.id === user?.id;
+        const isSelf = row.id === user?.id;
         const toggle = row.status === 'active' ? '禁用' : '启用';
         return (
           <Space size={0}>
@@ -168,7 +164,7 @@ export default function UserListPage() {
                 编辑
               </Button>
             )}
-            {can('user:toggle') && !locked && (
+            {can('user:toggle') && !isSelf && (
               <Button
                 type="link"
                 aria-label={`${toggle}「${row.username}」`}
@@ -177,7 +173,7 @@ export default function UserListPage() {
                 {toggle}
               </Button>
             )}
-            {can('user:reset-password') && !builtin && (
+            {can('user:reset-password') && (
               <Button
                 type="link"
                 aria-label={`重置「${row.username}」的密码`}
@@ -186,7 +182,7 @@ export default function UserListPage() {
                 重置密码
               </Button>
             )}
-            {can('user:delete') && !locked && (
+            {can('user:delete') && !isSelf && (
               <Button
                 type="link"
                 danger
@@ -345,7 +341,7 @@ export default function UserListPage() {
                     disabled={
                       save.isPending ||
                       !can('user:assign-role') ||
-                      (!create && (target?.id === user?.id || (demo && target?.id === demoAdminId)))
+                      (edit && target?.id === user?.id)
                     }
                   />
                 </Form.Item>
@@ -358,7 +354,7 @@ export default function UserListPage() {
                 label={create ? '初始密码' : '新密码'}
                 name="password"
                 rules={[{ required: true, whitespace: true, message: '请输入密码' }]}
-                extra={demo ? '仅用于本地演示，请勿使用真实密码。' : undefined}
+                extra={isDemo ? '仅用于本地演示，请勿使用真实密码。' : undefined}
               >
                 <Input.Password autoComplete="new-password" />
               </Form.Item>

@@ -64,7 +64,10 @@ export function watchSession(client: QueryClient) {
     undefined,
     {
       synchronous: true,
-      runWhen: ({ url }) => url === '/auth/me' || url?.startsWith('/admin/') === true,
+      runWhen: ({ url }) =>
+        url === '/auth/me' ||
+        url === '/auth/change-password' ||
+        url?.startsWith('/admin/') === true,
     },
   );
   const response = http.interceptors.response.use(undefined, (error: unknown) => {

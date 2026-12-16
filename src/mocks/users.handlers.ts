@@ -3,7 +3,6 @@ import { isRecord } from '../api/request';
 import { isRole } from '../constants/permissions';
 import { userParams } from '../utils/users';
 import { parseArticleId } from '../utils/articles/listParams';
-import { demoAdminId } from './authDemo';
 import { withAccess, forbidden } from './auth.handlers';
 import { hashPassword } from './data/users';
 import type { User } from '../types/users';
@@ -101,8 +100,8 @@ export const userHandlers = [
         (status !== 'active' && status !== 'disabled')
       )
         return invalid();
-      if ((id === actorId || id === demoAdminId) && (role !== user.role || status !== user.status))
-        return conflict('不能更改当前账号或内置管理员的角色和状态');
+      if (id === actorId && (role !== user.role || status !== user.status))
+        return conflict('不能更改当前账号的角色和状态');
       Object.assign(user, {
         nickname: nickname.trim(),
         role,
@@ -116,7 +115,7 @@ export const userHandlers = [
   http.delete(endpoint + '/:id', ({ params }) =>
     withAccess('readwrite', 'user:delete', ({ userStore }, _, actorId) => {
       const id = parseArticleId(String(params.id));
-      if (id === actorId || id === demoAdminId) return conflict('不能删除当前账号或内置管理员');
+      if (id === actorId) return conflict('不能删除当前账号');
       const index = userStore.accounts.findIndex((a) => a.user.id === id);
       if (index === -1) return missing();
       userStore.accounts.splice(index, 1);
@@ -134,7 +133,6 @@ export const userHandlers = [
       return invalid();
     const id = parseArticleId(String(params.id));
     const lookup = await withAccess('readonly', 'user:reset-password', ({ userStore }) => {
-      if (id === demoAdminId) return conflict('不能重置内置管理员的密码');
       const account = userStore.accounts.find((a) => a.user.id === id);
       return account ? HttpResponse.text(account.user.username) : missing();
     });

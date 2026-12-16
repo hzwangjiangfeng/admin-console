@@ -1,13 +1,11 @@
 import { useState, useSyncExternalStore } from 'react';
-import { App, Button, Select, Tooltip } from 'antd';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Select, Tooltip } from 'antd';
 import { usePermission } from '../hooks/usePermission';
 import ForbiddenPage from '../pages/ForbiddenPage';
 import { NavLink, Outlet, useMatches } from 'react-router';
-import { logout } from '../api/auth.api';
+import AccountDropdown from '../components/auth/AccountDropdown';
 import AdminBreadcrumb, { type AdminBreadcrumbHandle } from '../components/AdminBreadcrumb';
 import { useTheme, type ThemeMode } from '../hooks/useTheme';
-import { endSession, sessionOptions } from '../lib/authSession';
 import { PreferenceStorage } from '../lib/PreferenceStorage';
 import styles from './AdminLayout.module.css';
 
@@ -53,21 +51,6 @@ export default function AdminLayout() {
   const { user, can } = usePermission();
   // 获取当前 URL 匹配的所有路由，取最后一个（最深层匹配路由）的 handle 配置
   const handle = useMatches().at(-1)?.handle as AdminBreadcrumbHandle | undefined;
-
-  // 退出登录
-  const client = useQueryClient();
-  const { message } = App.useApp();
-  const signOut = useMutation({
-    mutationFn: logout,
-    onMutate: () => client.getQueryData(sessionOptions.queryKey),
-    onSuccess: (_data, _input, previousSession) => {
-      if (client.getQueryData(sessionOptions.queryKey) === previousSession) {
-        endSession(client, 'signed-out');
-      }
-    },
-    onError: (error) => void message.error(error.message),
-    retry: false,
-  });
 
   // 读取共享的主题状态
   const { mode, selectMode } = useTheme();
@@ -160,12 +143,7 @@ export default function AdminLayout() {
           />
           {user && (
             <div className={styles.account}>
-              <span className={styles.username} title={user.nickname}>
-                {user.username}
-              </span>
-              <Button size="small" onClick={() => signOut.mutate()} loading={signOut.isPending}>
-                退出登录
-              </Button>
+              <AccountDropdown user={user} />
             </div>
           )}
         </header>

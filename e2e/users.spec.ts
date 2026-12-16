@@ -88,7 +88,8 @@ test('manages an account and restores user filters from the URL', async ({ page 
 for (const role of ['viewer', 'editor', 'reviewer']) {
   test(role + ' has the expected navigation, article and channel controls', async ({ page }) => {
     await page.goto('/admin/articles');
-    await page.getByRole('button', { name: '退出登录' }).click();
+    await page.getByRole('button', { name: /账号菜单/ }).click();
+    await page.getByRole('menuitem', { name: '退出登录' }).click();
     await page.getByLabel('用户名').fill(role);
     await page.getByLabel('密码').fill(role + '-demo');
     await page.getByRole('button', { name: '登录', exact: true }).click();

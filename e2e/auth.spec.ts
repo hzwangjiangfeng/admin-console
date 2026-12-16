@@ -33,12 +33,14 @@ test('protects the page and its API, restores the original URL and keeps the ses
   await expect(page.getByRole('heading', { name: '文章列表' })).toBeVisible();
   await page.reload();
   await expect(page).toHaveURL(source);
-  await expect(page.getByRole('button', { name: '退出登录' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /账号菜单/ })).toBeVisible();
   const anotherTab = await context.newPage();
   await anotherTab.goto('/admin/channels');
   await expect(anotherTab.getByRole('heading', { name: '频道管理' })).toBeVisible();
 
-  await page.getByRole('button', { name: '退出登录' }).click();
+  await page.getByRole('button', { name: /账号菜单/ }).click();
+  await expect(page.getByRole('menuitem', { name: '修改密码', exact: true })).toBeEnabled();
+  await page.getByRole('menuitem', { name: '退出登录' }).click();
   await expect(page).toHaveURL('/login');
   await anotherTab.reload();
   await expect(anotherTab).toHaveURL('/login');

@@ -34,3 +34,33 @@
 .accounts code {
   color: var(--text);
 }
+
+.avatar {
+  color: var(--text);
+  background: var(--subtle);
+}
+
+.nickname {
+  max-width: 120px;
+  font-weight: 600;
+}
+
+.identity {
+  display: grid;
+  gap: 2px;
+  padding: 6px 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.identity strong {
+  color: var(--text);
+  font-size: 15px;
+}
+
+.nickname,
+.identity > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

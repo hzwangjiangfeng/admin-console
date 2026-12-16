@@ -13,6 +13,11 @@ export interface LoginInput {
   password: string;
 }
 
+export interface ChangePasswordInput {
+  currentPassword: string;
+  newPassword: string;
+}
+
 function readUser({ data, status }: { data: unknown; status: number }): AuthUser {
   if (
     !isRecord(data) ||
@@ -46,6 +51,18 @@ export async function getCurrentUser(signal?: AbortSignal) {
     if (error instanceof ApiError && error.status === 401) return null;
     throw error;
   }
+}
+
+export const updateNickname = (nickname: string) =>
+  request(() => http.patch('/auth/me', { nickname }), readUser);
+
+export function changePassword(input: ChangePasswordInput) {
+  return request(
+    () => http.post('/auth/change-password', input),
+    ({ status }) => {
+      if (status !== 204) throw invalidResponse(status);
+    },
+  );
 }
 
 export async function logout() {

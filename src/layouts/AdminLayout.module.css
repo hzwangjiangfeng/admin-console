@@ -136,16 +136,8 @@
 .account {
   display: flex;
   align-items: center;
-  gap: 8px;
   min-width: 0;
   margin-inline-start: 14px;
-}
-
-.username {
-  overflow: hidden;
-  max-width: 120px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 @media (max-width: 600px) {

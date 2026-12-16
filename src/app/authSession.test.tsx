@@ -1,3 +1,4 @@
+import { changePassword } from '../api/auth.api';
 import { rolePermissions } from '../constants/permissions';
 import { act, screen, waitFor } from '@testing-library/react';
 import { http as mockHttp, HttpResponse } from 'msw';
@@ -57,7 +58,7 @@ it('ignores a late 401 from a previous session after a new login', async () => {
   await screen.findByRole('heading', { name: '文章列表' });
   resolveResponse(new HttpResponse(null, { status: 401 }));
   await act(() => oldRequest);
-  await waitFor(() => expect(screen.getByText('next-user')).toBeVisible());
+  await waitFor(() => expect(screen.getByRole('button', { name: '账号菜单，用户' })).toBeVisible());
 });
 
 it('rejects a login return target outside the admin routes', async () => {
@@ -71,7 +72,7 @@ it('rejects a login return target outside the admin routes', async () => {
 });
 
 it('refreshes permissions on 403 and clears previous account data without logging out', async () => {
-  const { queryClient, router } = renderApp('/admin/users');
+  const { queryClient, router, user } = renderApp('/admin/users');
   await screen.findByText('editor');
   server.use(
     mockHttp.get('*/api/auth/me', () =>
@@ -89,6 +90,21 @@ it('refreshes permissions on 403 and clears previous account data without loggin
   await screen.findByText('你没有权限访问此页面');
   expect(router.state.location.pathname).toBe('/admin/users');
   expect(screen.queryByLabelText('用户管理', { selector: 'a' })).not.toBeInTheDocument();
-  expect(screen.getByText('退出登录')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: '账号菜单，访客' }));
+  await waitFor(() => expect(screen.getByRole('menuitem', { name: '退出登录' })).toBeVisible());
   expect(queryClient.getQueriesData({ queryKey: ['users'] })).toEqual([]);
+});
+
+it('redirects to login when the session expires during a password change', async () => {
+  renderApp('/admin/articles');
+  await screen.findByRole('heading', { name: '文章列表' });
+  server.use(
+    mockHttp.post('*/api/auth/change-password', () => new HttpResponse(null, { status: 401 })),
+  );
+  await act(async () => {
+    await expect(
+      changePassword({ currentPassword: 'old', newPassword: 'new' }),
+    ).rejects.toMatchObject({ status: 401 });
+  });
+  await screen.findByText('登录已失效，请重新登录');
 });
