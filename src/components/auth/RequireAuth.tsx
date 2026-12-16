@@ -1,6 +1,6 @@
 import { Alert, Button, Spin } from 'antd';
 import { useQuery } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import { sessionOptions } from '../../lib/authSession';
 import styles from './auth.module.css';
@@ -11,7 +11,10 @@ export default function RequireAuth({ children }: { children: ReactNode }) {
   const session = useQuery(sessionOptions);
 
   // 1. 已登录：直接渲染子组件，允许访问后台页面
-  if (session.data?.status === 'authenticated') return children;
+  if (session.data?.status === 'authenticated')
+    return (
+      <Fragment key={session.data.user.id + ':' + session.data.user.role}>{children}</Fragment>
+    );
 
   // 2. 已获取会话数据，但用户未登录、登录已失效或已主动退出
   if (session.data) {

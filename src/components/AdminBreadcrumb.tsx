@@ -1,8 +1,10 @@
+import type { Permission } from '../constants/permissions';
 import { Breadcrumb, type BreadcrumbProps } from 'antd';
 import { Link, useLocation, useMatches } from 'react-router';
 import { getArticleListReturnTo } from '../utils/articles/navigation';
 
 export interface AdminBreadcrumbHandle {
+  permission: Permission; // 当前路由所需的访问权限，限制为系统已定义的权限标识
   breadcrumb: string | ((search: URLSearchParams) => string); // 支持字符串或一个动态生成字符串的函数
   section?: 'articles'; // 可选属性，限制该属性只能是 'articles' 字符串
 }

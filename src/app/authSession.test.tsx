@@ -1,3 +1,4 @@
+import { rolePermissions } from '../constants/permissions';
 import { act, screen, waitFor } from '@testing-library/react';
 import { http as mockHttp, HttpResponse } from 'msw';
 import { expect, it } from 'vitest';
@@ -44,7 +45,15 @@ it('ignores a late 401 from a previous session after a new login', async () => {
   await act(() => http.get('/admin/expired').catch(() => undefined));
   await screen.findByText('登录已失效，请重新登录');
 
-  act(() => signIn(queryClient, { id: 2, username: 'next-user' }));
+  act(() =>
+    signIn(queryClient, {
+      id: 2,
+      username: 'next-user',
+      nickname: '用户',
+      role: 'admin',
+      permissions: rolePermissions.admin,
+    }),
+  );
   await screen.findByRole('heading', { name: '文章列表' });
   resolveResponse(new HttpResponse(null, { status: 401 }));
   await act(() => oldRequest);
@@ -59,4 +68,27 @@ it('rejects a login return target outside the admin routes', async () => {
   });
   await screen.findByRole('heading', { name: '文章列表' });
   expect(router.state.location.pathname).toBe('/admin/articles');
+});
+
+it('refreshes permissions on 403 and clears previous account data without logging out', async () => {
+  const { queryClient, router } = renderApp('/admin/users');
+  await screen.findByText('editor');
+  server.use(
+    mockHttp.get('*/api/auth/me', () =>
+      HttpResponse.json({
+        id: 4,
+        username: 'viewer',
+        nickname: '访客',
+        role: 'viewer',
+        permissions: rolePermissions.viewer,
+      }),
+    ),
+    mockHttp.get('*/api/admin/users', () => new HttpResponse(null, { status: 403 })),
+  );
+  await act(() => http.get('/admin/users').catch(() => undefined));
+  await screen.findByText('你没有权限访问此页面');
+  expect(router.state.location.pathname).toBe('/admin/users');
+  expect(screen.queryByLabelText('用户管理', { selector: 'a' })).not.toBeInTheDocument();
+  expect(screen.getByText('退出登录')).toBeInTheDocument();
+  expect(queryClient.getQueriesData({ queryKey: ['users'] })).toEqual([]);
 });

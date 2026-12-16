@@ -1,3 +1,6 @@
+import { canEditArticle } from '../../constants/permissions';
+import { usePermission } from '../../hooks/usePermission';
+import ForbiddenPage from '../ForbiddenPage';
 import { useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { Alert, App, Button, Card, Skeleton } from 'antd';
@@ -62,6 +65,8 @@ function ArticleEditSession({ id }: { id: number }) {
   const back = () => navigate(getArticleListReturnTo(location.state));
   const isSessionActive = useSessionActive();
   const { message } = App.useApp();
+  const { can } = usePermission();
+  if (detail.data && !canEditArticle(can, detail.data.status)) return <ForbiddenPage />;
 
   return (
     <section>

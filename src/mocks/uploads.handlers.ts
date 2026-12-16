@@ -1,3 +1,4 @@
+import { withAccess, forbidden } from './auth.handlers';
 import { delay, http, HttpResponse } from 'msw';
 import { getCoverFileError } from '../utils/articles/cover';
 import { mockStorageError, readMockImage, saveMockImage } from './data/storage';
@@ -6,6 +7,12 @@ const imagePath = '/api/uploads/images';
 
 export const uploadHandlers = [
   http.post('*/api/admin/uploads/images', async ({ request }) => {
+    const access = await withAccess('readonly', 'article:view', (_, can) =>
+      can('article:create') || can('article:update')
+        ? new HttpResponse(null, { status: 204 })
+        : forbidden(),
+    );
+    if (!access.ok) return access;
     const formData = await request.formData().catch(() => null);
     const files = formData?.getAll('file') ?? [];
     const file = files[0];

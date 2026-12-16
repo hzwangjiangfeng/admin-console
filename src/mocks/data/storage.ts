@@ -1,10 +1,11 @@
 import { HttpResponse } from 'msw';
 import { articleStore } from './articles';
 import { channelStore } from './channels';
+import { createUserStore, userStore } from './users';
 
-const memoryData = { articleStore, channelStore };
+const memoryData = { articleStore, channelStore, userStore };
 const memoryImages = new Map<string, Blob>();
-type MockData = typeof memoryData;
+export type MockData = typeof memoryData;
 type StoreMode = 'readonly' | 'readwrite';
 
 let connection: Promise<IDBDatabase> | undefined;
@@ -56,6 +57,7 @@ export function withMockData(mode: StoreMode, run: (data: MockData) => Response)
     const request = store.get('data');
     request.onsuccess = () => {
       const data = (request.result as MockData | undefined) ?? structuredClone(memoryData);
+      data.userStore ??= createUserStore();
       const response = run(data);
       if (mode === 'readwrite' && response.ok) store.put(data, 'data');
       setResult(response);

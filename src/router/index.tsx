@@ -31,28 +31,51 @@ export const routes: RouteObject[] = [
           {
             path: 'dashboard',
             // satisfies 是 TypeScript 的类型检查运算符，用于检查这个对象是否符合 AdminBreadcrumbHandle 的类型要求
-            handle: { breadcrumb: '数据看板' } satisfies AdminBreadcrumbHandle,
+            handle: {
+              permission: 'dashboard:view',
+              breadcrumb: '数据看板',
+            } satisfies AdminBreadcrumbHandle,
             lazy: async () => ({
               Component: (await import('../pages/dashboard/DashboardPage')).default,
             }),
           },
           {
             path: 'channels',
-            handle: { breadcrumb: '频道管理' } satisfies AdminBreadcrumbHandle,
+            handle: {
+              permission: 'channel:view',
+              breadcrumb: '频道管理',
+            } satisfies AdminBreadcrumbHandle,
             lazy: async () => ({
               Component: (await import('../pages/channels/ChannelListPage')).default,
             }),
           },
           {
+            path: 'users',
+            handle: {
+              permission: 'user:view',
+              breadcrumb: '用户管理',
+            } satisfies AdminBreadcrumbHandle,
+            lazy: async () => ({
+              Component: (await import('../pages/users/UserListPage')).default,
+            }),
+          },
+          {
             path: 'articles',
-            handle: { breadcrumb: '文章管理' } satisfies AdminBreadcrumbHandle,
+            handle: {
+              permission: 'article:view',
+              breadcrumb: '文章管理',
+            } satisfies AdminBreadcrumbHandle,
             lazy: async () => ({
               Component: (await import('../pages/articles/ArticleListPage')).default,
             }),
           },
           {
             path: 'articles/:id/edit',
-            handle: { section: 'articles', breadcrumb: '编辑文章' } satisfies AdminBreadcrumbHandle,
+            handle: {
+              permission: 'article:update',
+              section: 'articles',
+              breadcrumb: '编辑文章',
+            } satisfies AdminBreadcrumbHandle,
             lazy: async () => ({
               Component: (await import('../pages/articles/ArticleEditPage')).default,
             }),
@@ -60,6 +83,7 @@ export const routes: RouteObject[] = [
           {
             path: 'articles/new',
             handle: {
+              permission: 'article:create',
               section: 'articles',
               breadcrumb: (search) => getArticleCreateTitle(search.has('copyFrom')),
             } satisfies AdminBreadcrumbHandle,
@@ -69,7 +93,11 @@ export const routes: RouteObject[] = [
           },
           {
             path: 'articles/:id',
-            handle: { section: 'articles', breadcrumb: '文章详情' } satisfies AdminBreadcrumbHandle,
+            handle: {
+              permission: 'article:view',
+              section: 'articles',
+              breadcrumb: '文章详情',
+            } satisfies AdminBreadcrumbHandle,
             lazy: async () => ({
               Component: (await import('../pages/articles/ArticleDetailPage')).default,
             }),

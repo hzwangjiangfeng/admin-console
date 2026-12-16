@@ -6,7 +6,8 @@ import { isRecord } from '../../api/request';
 import styles from '../../components/auth/auth.module.css';
 import { ApiError } from '../../lib/apiError';
 import { sessionOptions, signIn } from '../../lib/authSession';
-import { demoCredentials } from '../../mocks/authDemo';
+import { roleLabels } from '../../constants/permissions';
+import { demoRoles } from '../../mocks/authDemo';
 
 // 返回登录后的目标路径以及需要恢复的路由状态
 function getReturnTo(state: unknown): { path: string; state?: unknown } {
@@ -56,9 +57,18 @@ export default function LoginPage() {
           <Alert className={styles.notice} type="warning" title="登录已失效，请重新登录" showIcon />
         )}
         {showDemo && (
-          <p className={styles.notice}>
-            演示账号 {demoCredentials.username}，密码 {demoCredentials.password}
-          </p>
+          <div className={styles.notice}>
+            <p>
+              初始演示账号，密码为账号名加 <code>-demo</code>
+            </p>
+            <div className={styles.accounts}>
+              {demoRoles.map((role) => (
+                <span key={role}>
+                  {roleLabels[role]} <code>{role}</code>
+                </span>
+              ))}
+            </div>
+          </div>
         )}
         {submit.error && (
           <Alert

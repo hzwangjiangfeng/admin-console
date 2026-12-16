@@ -1,6 +1,6 @@
 # admin-console
 
-基于 React、TypeScript 和 Vite 的管理后台，提供数据看板、文章管理和频道管理。项目使用 Ant Design、React Router、TanStack Query、Axios、MSW 和 Apache ECharts。
+基于 React、TypeScript 和 Vite 的管理后台，提供数据看板、文章管理、频道管理、用户管理和基于角色的权限控制。项目使用 Ant Design、React Router、TanStack Query、Axios、MSW 和 Apache ECharts。
 
 ## 环境与启动
 
@@ -17,27 +17,44 @@ npm run dev
 
 数据看板位于 `/admin/dashboard`，展示文章总数和各状态统计、状态分布、各频道文章数量，以及最近 12 个月的新增趋势。点击统计卡可打开对应文章列表。
 
+## 用户与权限
+
+用户管理位于 `/admin/users`。管理员可以按用户名、角色、状态筛选用户，创建账号、编辑昵称、分配单一角色、启禁用、重置密码和删除账号。用户名创建后不可改。当前管理员不能禁用、删除自己或修改自己的角色。演示版还保护内置管理员的角色、密码和账号状态。
+
+| 初始账号   | 初始密码        | 权限                                                             |
+| ---------- | --------------- | ---------------------------------------------------------------- |
+| `admin`    | `admin-demo`    | 全部操作，包括管理用户和频道、编辑已发布文章、删除文章和导出 CSV |
+| `editor`   | `editor-demo`   | 查看、新增、复制文章，编辑草稿和已下架文章                       |
+| `reviewer` | `reviewer-demo` | 查看、发布和下架文章                                             |
+| `viewer`   | `viewer-demo`   | 只读                                                             |
+
+四个角色均可看数据看板、文章和频道。文章内容（含封面）和状态需分开提交。CSV 在浏览器生成，导出权限只控制应用内的导出操作。
+
+演示账号随本地 IndexedDB 保存，请勿使用真实密码。旧版演示数据首次升级需重新登录，保留文章、频道和图片。每个账号在本地保留一个有效会话，禁用、删除或重置密码会撤销会话。角色变化从下一次接口请求开始生效，切回标签页或遇到 403 会刷新当前身份。MSW 仅用于演示，生产环境由服务端对每次请求鉴权。
+
+用户接口位于 `/api/admin/users`。GET 接受 `keyword`、`role`、`status`、`page`、`pageSize`，返回 `{ items, total }`。POST 接受用户名、昵称、角色和初始密码。PATCH `/:id` 可更新昵称、角色或状态。新增和编辑返回用户资料，不含密码和会话标识。DELETE `/:id` 和 POST `/:id/reset-password` 成功返回 204。
+
 ## 数据与 Mock
 
 - `.env.development` 的 `VITE_ENABLE_MOCK=true` 开启开发环境 MSW，启动时先等待 worker 就绪，再挂载应用。
 - Mock 提供 35 篇种子文章和技术、产品、随笔三个频道，拦截真正的 Axios HTTP 请求。文章、频道和封面保存在浏览器的 IndexedDB 中，同一浏览器配置和站点地址下的标签页共享数据，刷新后也能读取。
 - IndexedDB 随站点隔离。首次访问时使用种子数据，清除该站点的 IndexedDB 会恢复种子数据。
-- 设置 `VITE_ENABLE_MOCK=false` 可关闭 Mock；须另行提供真实 `/api/admin/articles` 和 `/api/admin/channels` 服务。
+- 设置 `VITE_ENABLE_MOCK=false` 可关闭 Mock；须另行提供真实的认证、文章、频道、上传和用户管理服务。
 - 真实接口在列表摘要和详情响应中均须返回 `status`（`draft`、`published` 或 `archived`）。列表 GET 支持按 `status` 筛选，文章 PATCH 接受 `status` 并校验流转；本仓库不实现真实后端。
 - 频道列表 GET 返回 `{ items }`。每项包含 `id`、`name`、`enabled`、`createdAt`、`updatedAt` 和 `articleCount`。新增 POST 接受 `{ name }`，更新 PATCH 接受 `name` 和/或 `enabled`，两者都返回保存后的频道。删除 DELETE 成功返回 `204`，仍有关联文章时返回 `409`。
 - 数据看板通过 `GET /api/admin/articles/stats` 获取全量聚合。响应包含 `total`、`published`、`draft`、`archived`、`byChannel: { channelId, count }[]` 和 `createdByMonth: { month, count }[]`。新增趋势基于当前文章的 `createdAt`，按北京时间返回含当月在内的最近 12 个自然月，月份使用 `YYYY-MM`，没有新增的月份补零。
 - 生产构建默认不会启动 MSW；设置 `VITE_DEMO_MODE=true` 可部署无后端的演示版。正式使用需要关闭演示模式并提供真实 `/api` 服务或反向代理。
-- 本仓库不包含真实认证后端、服务器数据库、Redis、角色权限或自动保存。
+- 本仓库不包含真实认证后端、服务器数据库、Redis 或自动保存。
 
 ### 登录接口
 
 正式环境沿用同源 `/api`。真实后端需要提供以下接口。
 
-| 接口                    | 请求与响应                                                                                         |
-| ----------------------- | -------------------------------------------------------------------------------------------------- |
-| `POST /api/auth/login`  | 接收 `{ username, password }`。成功返回 `{ id, username }` 并设置会话 Cookie。凭据错误返回 `401`。 |
-| `GET /api/auth/me`      | 会话有效时返回 `{ id, username }`，其中 `id` 为正整数。未登录或过期返回 `401`。                    |
-| `POST /api/auth/logout` | 撤销会话并清除 Cookie，成功返回 `204`。                                                            |
+| 接口                    | 请求与响应                                                                                                                      |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/auth/login`  | 接收 `{ username, password }`。成功返回 `{ id, username, nickname, role, permissions }` 并设置会话 Cookie。凭据错误返回 `401`。 |
+| `GET /api/auth/me`      | 会话有效时返回 `{ id, username, nickname, role, permissions }`，其中 `id` 为正整数。未登录或过期返回 `401`。                    |
+| `POST /api/auth/logout` | 撤销会话并清除 Cookie，成功返回 `204`。                                                                                         |
 
 后端为会话 Cookie 配置 `HttpOnly`、`Secure` 和合适的 `SameSite`，对写入请求实施 CSRF 防护，并对 `/api/admin/*` 逐请求鉴权。认证接口响应应禁止缓存。演示环境使用浏览器可读的 Mock Cookie 模拟会话，默认 8 小时有效，同站点的标签页共享。
 

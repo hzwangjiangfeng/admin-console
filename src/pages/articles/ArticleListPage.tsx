@@ -1,3 +1,5 @@
+import { usePermission } from '../../hooks/usePermission';
+import { canEditArticle } from '../../constants/permissions';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -109,6 +111,8 @@ const OPTIONAL_COLUMNS = {
 const optionalColumnKeys = Object.keys(OPTIONAL_COLUMNS);
 
 export default function ArticleListPage() {
+  const { can } = usePermission();
+  const batchActions = BATCH_ACTIONS.filter((action) => can(`article:${action}`));
   const { message } = App.useApp();
 
   /* 列表查询：按 URL 中的筛选、排序和分页条件加载文章 */
@@ -388,6 +392,7 @@ export default function ArticleListPage() {
 
   // 导出 CSV 文件
   async function exportArticles(scope: 'selected' | 'filtered') {
+    if (!can('article:export')) return;
     if (scope === 'selected' ? selectedExportDisabled : filteredExportDisabled) return;
 
     try {
@@ -511,53 +516,61 @@ export default function ArticleListPage() {
           >
             预览
           </Button>
-          <Link to={`/admin/articles/${row.id}/edit`} state={from}>
-            编辑
-          </Link>
-          <Link
-            to={`/admin/articles/new?copyFrom=${row.id}`}
-            state={from}
-            aria-label={`复制《${row.title}》`}
-          >
-            复制
-          </Link>
-          <Button
-            type="link"
-            className={styles.statusAction}
-            loading={statusUpdate.isPending && statusUpdate.variables?.id === row.id}
-            disabled={statusUpdate.isPending || query.isFetching || batchPending}
-            onClick={() => changeArticleStatus(row)}
-          >
-            {STATUS_ACTION_LABELS[row.status]}
-          </Button>
-          <span title={row.status === 'published' ? '请先下架再删除' : undefined}>
+          {canEditArticle(can, row.status) && (
+            <Link to={`/admin/articles/${row.id}/edit`} state={from}>
+              编辑
+            </Link>
+          )}
+          {can('article:create') && (
+            <Link
+              to={`/admin/articles/new?copyFrom=${row.id}`}
+              state={from}
+              aria-label={`复制《${row.title}》`}
+            >
+              复制
+            </Link>
+          )}
+          {can(row.status === 'published' ? 'article:archive' : 'article:publish') && (
             <Button
               type="link"
-              danger
-              disabled={row.status === 'published' || batchPending}
-              aria-description={row.status === 'published' ? '请先下架再删除' : undefined}
-              aria-label={`删除《${row.title}》`}
-              onClick={() => {
-                deletion.reset(); // 关掉上一次的错误提示
-                setDeleteId(row.id);
-              }}
+              className={styles.statusAction}
+              loading={statusUpdate.isPending && statusUpdate.variables?.id === row.id}
+              disabled={statusUpdate.isPending || query.isFetching || batchPending}
+              onClick={() => changeArticleStatus(row)}
             >
-              删除
+              {STATUS_ACTION_LABELS[row.status]}
             </Button>
-          </span>
+          )}
+          {can('article:delete') && (
+            <span title={row.status === 'published' ? '请先下架再删除' : undefined}>
+              <Button
+                type="link"
+                danger
+                disabled={row.status === 'published' || batchPending}
+                aria-description={row.status === 'published' ? '请先下架再删除' : undefined}
+                aria-label={`删除《${row.title}》`}
+                onClick={() => {
+                  deletion.reset(); // 关掉上一次的错误提示
+                  setDeleteId(row.id);
+                }}
+              >
+                删除
+              </Button>
+            </span>
+          )}
         </Space>
       ),
     },
   ];
 
-  // 为行选择框和自适应的标题列预留 220px，再加上其余可见列的宽度。
+  // 为行选择框和自适应的标题列预留 220px，再加上其余可见列的宽度
   const scrollWidth = columns.reduce(
     (width, column) =>
       width + (!column.hidden && typeof column.width === 'number' ? column.width : 0),
     220,
   );
 
-  /* 渲染组件数据 */
+  /* 渲染表格数据 */
   return (
     <section>
       {/* 页面头部：标题、简介和新增文章入口 */}
@@ -567,11 +580,13 @@ export default function ArticleListPage() {
           <h1>文章列表</h1>
           <p className={styles.subtitle}>整理想法，发布内容，让每一篇文章都易于找到。</p>
         </div>
-        <Link to="/admin/articles/new" state={from}>
-          <Button type="primary" size="large">
-            新增文章
-          </Button>
-        </Link>
+        {can('article:create') && (
+          <Link to="/admin/articles/new" state={from}>
+            <Button type="primary" size="large">
+              新增文章
+            </Button>
+          </Link>
+        )}
       </div>
 
       <ChannelQueryError query={channels} className={styles.notice} />
@@ -684,36 +699,38 @@ export default function ArticleListPage() {
             <span className={styles.muted}>
               {query.isFetching && query.data ? '正在后台更新…' : '文章内容与发布记录'}
             </span>
-            <Dropdown
-              trigger={['click']}
-              menu={{
-                items: [
-                  {
-                    key: 'selected',
-                    label: `导出已选（${selectedRows.length} 篇）`,
-                    disabled: selectedExportDisabled,
-                    onClick: () => void exportArticles('selected'),
-                  },
-                  {
-                    key: 'filtered',
-                    label: (
-                      <>
-                        导出筛选结果（{matchingCount} 篇）
-                        {exportLimitExceeded && (
-                          <span className={styles.exportLimit}>{EXPORT_LIMIT_MESSAGE}</span>
-                        )}
-                      </>
-                    ),
-                    disabled: filteredExportDisabled,
-                    onClick: () => void exportArticles('filtered'),
-                  },
-                ],
-              }}
-            >
-              <Button loading={isExporting} disabled={isExporting} aria-haspopup="menu">
-                导出 CSV
-              </Button>
-            </Dropdown>
+            {can('article:export') && (
+              <Dropdown
+                trigger={['click']}
+                menu={{
+                  items: [
+                    {
+                      key: 'selected',
+                      label: `导出已选（${selectedRows.length} 篇）`,
+                      disabled: selectedExportDisabled,
+                      onClick: () => void exportArticles('selected'),
+                    },
+                    {
+                      key: 'filtered',
+                      label: (
+                        <>
+                          导出筛选结果（{matchingCount} 篇）
+                          {exportLimitExceeded && (
+                            <span className={styles.exportLimit}>{EXPORT_LIMIT_MESSAGE}</span>
+                          )}
+                        </>
+                      ),
+                      disabled: filteredExportDisabled,
+                      onClick: () => void exportArticles('filtered'),
+                    },
+                  ],
+                }}
+              >
+                <Button loading={isExporting} disabled={isExporting} aria-haspopup="menu">
+                  导出 CSV
+                </Button>
+              </Dropdown>
+            )}
             <Popover
               trigger="click"
               placement="bottomRight"
@@ -773,7 +790,7 @@ export default function ArticleListPage() {
               </Button>
             </div>
             <Space wrap>
-              {BATCH_ACTIONS.map((action) => {
+              {batchActions.map((action) => {
                 const label = `批量${BATCH_ACTION_TEXT[action].label}`;
                 const hint = batchEligible[action] ? undefined : BATCH_ACTION_TEXT[action].hint;
                 return (
@@ -812,16 +829,20 @@ export default function ArticleListPage() {
           rowKey="id"
           columns={columns}
           dataSource={rows}
-          rowSelection={{
-            selectedRowKeys: visibleSelectedIds, // 配合 Table 中的 rowKey="id"，控制哪些行被选中
-            onChange: (_, selected) => setSelectedIds(selected.map((row) => row.id)), // 用户勾选或取消勾选时，保存选中的文章 ID
-            getTitleCheckboxProps: () => ({ 'aria-label': '全选当前页' }), // 配置表头全选复选框的无障碍名称
-            getCheckboxProps: (row) => ({
-              'aria-label': `选择《${row.title}》`,
-              // 确认或执行批量操作期间固定选择，避免目标变化
-              disabled: batchAction !== null || batchPending,
-            }),
-          }}
+          rowSelection={
+            batchActions.length || can('article:export')
+              ? {
+                  selectedRowKeys: visibleSelectedIds, // 配合 Table 中的 rowKey="id"，控制哪些行被选中
+                  onChange: (_, selected) => setSelectedIds(selected.map((row) => row.id)), // 用户勾选或取消勾选时，保存选中的文章 ID
+                  getTitleCheckboxProps: () => ({ 'aria-label': '全选当前页' }), // 配置表头全选复选框的无障碍名称
+                  getCheckboxProps: (row) => ({
+                    'aria-label': `选择《${row.title}》`,
+                    // 确认或执行批量操作期间固定选择，避免目标变化
+                    disabled: batchAction !== null || batchPending,
+                  }),
+                }
+              : undefined
+          }
           loading={query.isPending}
           locale={{ emptyText: '暂无文章' }}
           sortDirections={['ascend', 'descend', 'ascend']}

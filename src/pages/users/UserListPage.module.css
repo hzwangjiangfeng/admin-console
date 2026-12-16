@@ -1,0 +1,30 @@
+.header {
+  margin-block-end: 24px;
+}
+.header h1 {
+  margin: 0;
+  font-size: clamp(26px, 3vw, 36px);
+}
+.filters {
+  row-gap: 12px;
+  margin-block-end: 20px;
+}
+
+.filters :global(.ant-form-item) {
+  max-width: 100%;
+}
+
+@media (max-width: 600px) {
+  .filters {
+    flex-direction: column;
+  }
+  .filters :global(.ant-form-item) {
+    margin-inline-end: 0;
+  }
+  .filters :global(.ant-form-item-row) {
+    flex-direction: column;
+  }
+  .filters :global(.ant-form-item-label) {
+    text-align: start;
+  }
+}

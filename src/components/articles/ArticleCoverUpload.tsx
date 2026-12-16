@@ -4,7 +4,7 @@ import { Alert, Button, Flex, Typography, Upload } from 'antd';
 import type { UploadFile, UploadProps, UploadRef } from 'antd';
 import type { RcFile } from 'antd/es/upload';
 import { isRecord } from '../../api/request';
-import { captureSessionExpiry } from '../../lib/authSession';
+import { captureSessionExpiry, sessionOptions } from '../../lib/authSession';
 import { coverAccept, getCoverFileError, isCoverUrl } from '../../utils/articles/cover';
 import ArticleCoverImage from './ArticleCoverImage';
 import styles from './ArticleCover.module.css';
@@ -202,6 +202,8 @@ export default function ArticleCoverUpload({
             ...options,
             onError: (error, body) => {
               if ('status' in error && error.status === 401) expire?.();
+              if ('status' in error && error.status === 403)
+                void client?.invalidateQueries({ queryKey: sessionOptions.queryKey });
               options.onError?.(error, body);
             },
           });

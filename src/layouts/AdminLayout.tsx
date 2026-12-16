@@ -1,9 +1,11 @@
 import { useState, useSyncExternalStore } from 'react';
 import { App, Button, Select, Tooltip } from 'antd';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { NavLink, Outlet } from 'react-router';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { usePermission } from '../hooks/usePermission';
+import ForbiddenPage from '../pages/ForbiddenPage';
+import { NavLink, Outlet, useMatches } from 'react-router';
 import { logout } from '../api/auth.api';
-import AdminBreadcrumb from '../components/AdminBreadcrumb';
+import AdminBreadcrumb, { type AdminBreadcrumbHandle } from '../components/AdminBreadcrumb';
 import { useTheme, type ThemeMode } from '../hooks/useTheme';
 import { endSession, sessionOptions } from '../lib/authSession';
 import { PreferenceStorage } from '../lib/PreferenceStorage';
@@ -11,10 +13,31 @@ import styles from './AdminLayout.module.css';
 
 // 导航菜单配置
 const navigation = [
-  { to: '/admin/dashboard', label: '数据看板', path: 'M3 3v18h18 M8 16v-4 M13 16V7 M18 16v-6' },
-  { to: '/admin/articles', label: '文章管理', path: 'M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5' },
-  { to: '/admin/channels', label: '频道管理', path: 'M4 5h6l2 3h8v11H4z M8 12h8 M8 15h5' },
-];
+  {
+    to: '/admin/dashboard',
+    permission: 'dashboard:view',
+    label: '数据看板',
+    path: 'M3 3v18h18 M8 16v-4 M13 16V7 M18 16v-6',
+  },
+  {
+    to: '/admin/articles',
+    permission: 'article:view',
+    label: '文章管理',
+    path: 'M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5',
+  },
+  {
+    to: '/admin/channels',
+    permission: 'channel:view',
+    label: '频道管理',
+    path: 'M4 5h6l2 3h8v11H4z M8 12h8 M8 15h5',
+  },
+  {
+    to: '/admin/users',
+    permission: 'user:view',
+    label: '用户管理',
+    path: 'M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2 M12.5 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M16 3a4 4 0 0 1 0 8 M17 14a5 5 0 0 1 5 5v2',
+  },
+] as const;
 
 // 监听屏幕宽度：视口宽度小于等于 760px 时，narrowScreen.matches 为 true，否则为 false
 const narrowScreen = window.matchMedia('(max-width: 760px)');
@@ -27,10 +50,13 @@ function subscribe(callback: () => void) {
 }
 
 export default function AdminLayout() {
+  const { user, can } = usePermission();
+  // 获取当前 URL 匹配的所有路由，取最后一个（最深层匹配路由）的 handle 配置
+  const handle = useMatches().at(-1)?.handle as AdminBreadcrumbHandle | undefined;
+
   // 退出登录
   const client = useQueryClient();
   const { message } = App.useApp();
-  const { data: session } = useQuery({ ...sessionOptions, enabled: false });
   const signOut = useMutation({
     mutationFn: logout,
     onMutate: () => client.getQueryData(sessionOptions.queryKey),
@@ -78,22 +104,24 @@ export default function AdminLayout() {
 
         {/* 导航菜单，折叠时通过悬停或聚焦图标查看菜单名称 */}
         <nav aria-label="后台导航" className={styles.nav}>
-          {navigation.map(({ to, label, path }) => {
-            const link = (
-              <NavLink key={to} className={styles.navLink} to={to} aria-label={label}>
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d={path} />
-                </svg>
-                {!collapsed && <span>{label}</span>}
-              </NavLink>
-            );
-            if (!collapsed) return link;
-            return (
-              <Tooltip key={to} placement="right" title={label} trigger={['hover', 'focus']}>
-                {link}
-              </Tooltip>
-            );
-          })}
+          {navigation
+            .filter((item) => can(item.permission))
+            .map(({ to, label, path }) => {
+              const link = (
+                <NavLink key={to} className={styles.navLink} to={to} aria-label={label}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d={path} />
+                  </svg>
+                  {!collapsed && <span>{label}</span>}
+                </NavLink>
+              );
+              if (!collapsed) return link;
+              return (
+                <Tooltip key={to} placement="right" title={label} trigger={['hover', 'focus']}>
+                  {link}
+                </Tooltip>
+              );
+            })}
         </nav>
       </aside>
 
@@ -130,10 +158,10 @@ export default function AdminLayout() {
               { value: 'dark', label: '深色模式' },
             ]}
           />
-          {session?.status === 'authenticated' && (
+          {user && (
             <div className={styles.account}>
-              <span className={styles.username} title={session.user.username}>
-                {session.user.username}
+              <span className={styles.username} title={user.nickname}>
+                {user.username}
               </span>
               <Button size="small" onClick={() => signOut.mutate()} loading={signOut.isPending}>
                 退出登录
@@ -147,7 +175,8 @@ export default function AdminLayout() {
           {import.meta.env.VITE_DEMO_MODE === 'true' && (
             <p role="status">演示模式：数据保存在当前浏览器中。</p>
           )}
-          <Outlet />
+          {/* 如果当前路由配置了 handle，但用户不具备该路由所需的访问权限，则渲染 403 禁止访问页面 */}
+          {handle && !can(handle.permission) ? <ForbiddenPage /> : <Outlet />}
         </main>
       </div>
     </div>

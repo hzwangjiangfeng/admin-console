@@ -1,3 +1,5 @@
+import { usePermission } from '../../hooks/usePermission';
+import { canEditArticle } from '../../constants/permissions';
 import { Alert, Button, Drawer, Flex, Skeleton, Tag, Typography } from 'antd';
 import { lazy, Suspense, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
@@ -28,6 +30,7 @@ export default function ArticlePreviewDrawer({
   const { data, error, isPending, isFetching, refetch } = useArticleDetailQuery(id);
   // 获取频道列表数据
   const channels = useChannelListQuery(id !== null);
+  const { can } = usePermission();
   const navigate = useNavigate();
 
   let content: ReactNode;
@@ -94,12 +97,14 @@ export default function ArticlePreviewDrawer({
               <Button onClick={() => void navigate(`/admin/articles/${id}`, { state: listState })}>
                 查看完整详情
               </Button>
-              <Button
-                type="primary"
-                onClick={() => void navigate(`/admin/articles/${id}/edit`, { state: listState })}
-              >
-                编辑文章
-              </Button>
+              {canEditArticle(can, data.status) && (
+                <Button
+                  type="primary"
+                  onClick={() => void navigate(`/admin/articles/${id}/edit`, { state: listState })}
+                >
+                  编辑文章
+                </Button>
+              )}
             </Flex>
           </>
         )}

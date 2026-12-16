@@ -2,7 +2,7 @@ import { http, HttpResponse } from 'msw';
 import type { Channel } from '../types/channels';
 import { parseArticleId } from '../utils/articles/listParams';
 import { validateChannelName } from '../utils/channels';
-import { withMockData } from './data/storage';
+import { withAccess, forbidden } from './auth.handlers';
 
 const endpoint = '*/api/admin/channels';
 const error = (status: number, code: string, message: string) =>
@@ -36,7 +36,7 @@ function readName(value: unknown, channels: Channel[], id?: number) {
 
 export const channelHandlers = [
   http.get(endpoint, () =>
-    withMockData('readonly', ({ articleStore, channelStore }) => {
+    withAccess('readonly', 'channel:view', ({ articleStore, channelStore }) => {
       const counts = new Map<number, number>();
       for (const { channelId } of articleStore.articles) {
         counts.set(channelId, (counts.get(channelId) ?? 0) + 1);
@@ -52,7 +52,7 @@ export const channelHandlers = [
   http.post(endpoint, async ({ request }) => {
     const input = await readInput(request, ['name']);
     if (input instanceof Response) return input;
-    return withMockData('readwrite', ({ channelStore }) => {
+    return withAccess('readwrite', 'channel:create', ({ channelStore }) => {
       const name = readName(input.name, channelStore.channels);
       if (typeof name !== 'string') return name;
       const now = new Date().toISOString();
@@ -70,7 +70,12 @@ export const channelHandlers = [
   http.patch(`${endpoint}/:id`, async ({ params, request }) => {
     const input = await readInput(request, ['name', 'enabled']);
     if (input instanceof Response) return input;
-    return withMockData('readwrite', ({ channelStore }) => {
+    return withAccess('readwrite', 'channel:view', ({ channelStore }, can) => {
+      if (
+        ('name' in input && !can('channel:update')) ||
+        ('enabled' in input && !can('channel:toggle'))
+      )
+        return forbidden();
       const id = parseArticleId(String(params.id));
       const channel = channelStore.channels.find((item) => item.id === id);
       if (!channel) return notFound();
@@ -87,7 +92,7 @@ export const channelHandlers = [
     });
   }),
   http.delete(`${endpoint}/:id`, ({ params }) =>
-    withMockData('readwrite', ({ articleStore, channelStore }) => {
+    withAccess('readwrite', 'channel:delete', ({ articleStore, channelStore }) => {
       const id = parseArticleId(String(params.id));
       const index = channelStore.channels.findIndex((channel) => channel.id === id);
       if (index === -1) return notFound();

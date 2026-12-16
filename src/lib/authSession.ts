@@ -8,8 +8,16 @@ type Session =
 
 export const sessionOptions = queryOptions({
   queryKey: ['auth', 'me'] as const,
-  queryFn: async ({ signal }): Promise<Session> => {
+  refetchOnWindowFocus: 'always',
+  queryFn: async ({ signal, client, queryKey }): Promise<Session> => {
     const user = await getCurrentUser(signal);
+    const previous = client.getQueryData<Session>(queryKey);
+    if (
+      previous?.status === 'authenticated' &&
+      user &&
+      (previous.user.id !== user.id || previous.user.role !== user.role)
+    )
+      clearBusinessData(client);
     return user ? { status: 'authenticated', user } : { status: 'anonymous' };
   },
   retry: false,
@@ -25,6 +33,10 @@ export function signIn(client: QueryClient, user: AuthUser) {
 export function endSession(client: QueryClient, status: 'expired' | 'signed-out') {
   void client.cancelQueries();
   client.setQueryData(sessionOptions.queryKey, { status });
+  clearBusinessData(client);
+}
+
+function clearBusinessData(client: QueryClient) {
   client.removeQueries({ predicate: (query) => query.queryKey[0] !== 'auth' });
   client.getMutationCache().clear();
 }
@@ -58,6 +70,13 @@ export function watchSession(client: QueryClient) {
   const response = http.interceptors.response.use(undefined, (error: unknown) => {
     if (isAxiosError(error) && error.config && error.response?.status === 401) {
       pending.get(error.config)?.();
+    }
+    if (
+      isAxiosError(error) &&
+      error.response?.status === 403 &&
+      error.config?.url?.startsWith('/admin/')
+    ) {
+      void client.invalidateQueries({ queryKey: sessionOptions.queryKey });
     }
     throw error;
   });

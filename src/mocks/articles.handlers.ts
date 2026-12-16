@@ -2,7 +2,8 @@ import { http, HttpResponse } from 'msw';
 import { ARTICLE_STATUS_NEXT } from '../constants/articleStatuses';
 import type { Article, FieldErrors } from '../types/articles';
 import { summarizeArticles } from './articleStats';
-import { withMockData } from './data/storage';
+import { withAccess, forbidden } from './auth.handlers';
+import { canEditArticle } from '../constants/permissions';
 import {
   isArticleDateField,
   normalizeArticleParams,
@@ -37,7 +38,7 @@ export const articleHandlers = [
       return malformed();
     }
 
-    return withMockData('readonly', ({ articleStore }) => {
+    return withAccess('readonly', 'article:view', ({ articleStore }) => {
       const filtered = articleStore.articles.filter((a) => {
         if (isArticleDateField(dateField)) {
           const time = Date.parse(a[dateField]);
@@ -69,12 +70,12 @@ export const articleHandlers = [
     });
   }),
   http.get('*/api/admin/articles/stats', () =>
-    withMockData('readonly', ({ articleStore }) =>
+    withAccess('readonly', 'dashboard:view', ({ articleStore }) =>
       HttpResponse.json(summarizeArticles(articleStore.articles)),
     ),
   ),
   http.get('*/api/admin/articles/:id', ({ params }) =>
-    withMockData('readonly', ({ articleStore }) => {
+    withAccess('readonly', 'article:view', ({ articleStore }) => {
       const article = articleStore.articles.find((a) => a.id === parseArticleId(String(params.id)));
       return article ? HttpResponse.json(article) : notFound();
     }),
@@ -86,7 +87,7 @@ export const articleHandlers = [
     } catch {
       return malformed();
     }
-    return withMockData('readwrite', ({ articleStore, channelStore }) => {
+    return withAccess('readwrite', 'article:create', ({ articleStore, channelStore }) => {
       const result = validateArticleInput(input, 'create', { channels: channelStore.channels });
       if (!result.ok) return validationError(result.fieldErrors, result.formError);
       const now = new Date().toISOString();
@@ -108,7 +109,7 @@ export const articleHandlers = [
     } catch {
       return malformed();
     }
-    return withMockData('readwrite', ({ articleStore, channelStore }) => {
+    return withAccess('readwrite', 'article:view', ({ articleStore, channelStore }, can) => {
       const article = articleStore.articles.find((a) => a.id === parseArticleId(String(params.id)));
       if (!article) return notFound();
       const result = validateArticleInput(input, 'update', {
@@ -116,20 +117,24 @@ export const articleHandlers = [
         retainedChannelId: article.channelId,
       });
       if (!result.ok) return validationError(result.fieldErrors, result.formError);
-      if (
-        result.values.status !== undefined &&
-        ARTICLE_STATUS_NEXT[article.status] !== result.values.status
-      )
-        return HttpResponse.json(
-          { code: 'INVALID_STATUS_TRANSITION', message: '当前状态不支持此操作' },
-          { status: 409 },
-        );
+      const { status } = result.values;
+      if (status !== undefined) {
+        if (!can(status === 'published' ? 'article:publish' : 'article:archive'))
+          return forbidden();
+        if (ARTICLE_STATUS_NEXT[article.status] !== status)
+          return HttpResponse.json(
+            { code: 'INVALID_STATUS_TRANSITION', message: '当前状态不支持此操作' },
+            { status: 409 },
+          );
+        if (Object.keys(result.values).length !== 1)
+          return validationError({}, '请单独修改文章状态');
+      } else if (!canEditArticle(can, article.status)) return forbidden();
       Object.assign(article, result.values, { updatedAt: new Date().toISOString() });
       return HttpResponse.json(article);
     });
   }),
   http.delete('*/api/admin/articles/:id', ({ params }) =>
-    withMockData('readwrite', ({ articleStore }) => {
+    withAccess('readwrite', 'article:delete', ({ articleStore }) => {
       const index = articleStore.articles.findIndex(
         (a) => a.id === parseArticleId(String(params.id)),
       );

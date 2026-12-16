@@ -1,3 +1,4 @@
+import { usePermission } from '../../hooks/usePermission';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Alert, App, Button, Card, Flex, Input, Modal, Space, Table, Tag } from 'antd';
@@ -14,6 +15,7 @@ import type { ChannelListItem } from '../../types/channels';
 import styles from './ChannelListPage.module.css';
 
 export default function ChannelListPage() {
+  const { can } = usePermission();
   const { message } = App.useApp();
 
   /* 搜索频道列表 */
@@ -117,6 +119,7 @@ export default function ChannelListPage() {
     {
       title: '操作',
       key: 'actions',
+      hidden: !can('channel:update') && !can('channel:toggle') && !can('channel:delete'),
       width: 220,
       render: (_, channel) => {
         const toggleLabel = channel.enabled ? '禁用' : '启用';
@@ -124,37 +127,43 @@ export default function ChannelListPage() {
         const deleteHint = inUse ? '频道仍有关联文章，无法删除' : undefined;
         return (
           <Space size="small">
-            <Button
-              type="link"
-              aria-label={`编辑「${channel.name}」`}
-              disabled={actionsDisabled}
-              onClick={() => openEditor(channel)}
-            >
-              编辑
-            </Button>
-            <Button
-              type="link"
-              aria-label={`${toggleLabel}「${channel.name}」`}
-              disabled={actionsDisabled}
-              onClick={() => void toggle(channel)}
-            >
-              {toggleLabel}
-            </Button>
-            <span title={deleteHint}>
+            {can('channel:update') && (
               <Button
                 type="link"
-                danger
-                aria-label={`删除「${channel.name}」`}
-                aria-description={deleteHint}
-                disabled={inUse || actionsDisabled}
-                onClick={() => {
-                  deletion.reset();
-                  setDeleting(channel);
-                }}
+                aria-label={`编辑「${channel.name}」`}
+                disabled={actionsDisabled}
+                onClick={() => openEditor(channel)}
               >
-                删除
+                编辑
               </Button>
-            </span>
+            )}
+            {can('channel:toggle') && (
+              <Button
+                type="link"
+                aria-label={`${toggleLabel}「${channel.name}」`}
+                disabled={actionsDisabled}
+                onClick={() => void toggle(channel)}
+              >
+                {toggleLabel}
+              </Button>
+            )}
+            {can('channel:delete') && (
+              <span title={deleteHint}>
+                <Button
+                  type="link"
+                  danger
+                  aria-label={`删除「${channel.name}」`}
+                  aria-description={deleteHint}
+                  disabled={inUse || actionsDisabled}
+                  onClick={() => {
+                    deletion.reset();
+                    setDeleting(channel);
+                  }}
+                >
+                  删除
+                </Button>
+              </span>
+            )}
           </Space>
         );
       },
@@ -166,14 +175,16 @@ export default function ChannelListPage() {
     <section aria-labelledby="channel-list-heading">
       <Flex className={styles.header} justify="space-between" align="center" gap="middle" wrap>
         <h1 id="channel-list-heading">频道管理</h1>
-        <Button
-          type="primary"
-          size="large"
-          disabled={actionsDisabled || !channels.data}
-          onClick={() => openEditor('new')}
-        >
-          新建频道
-        </Button>
+        {can('channel:create') && (
+          <Button
+            type="primary"
+            size="large"
+            disabled={actionsDisabled || !channels.data}
+            onClick={() => openEditor('new')}
+          >
+            新建频道
+          </Button>
+        )}
       </Flex>
       <ChannelQueryError query={channels} className={styles.notice} />
       <Card>

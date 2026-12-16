@@ -1,5 +1,4 @@
 import { defineConfig, devices } from '@playwright/test';
-import { demoSessionCookie } from './src/mocks/authDemo';
 
 export default defineConfig({
   testDir: './e2e',
@@ -9,26 +8,14 @@ export default defineConfig({
   use: {
     baseURL: 'http://127.0.0.1:5173',
     trace: 'retain-on-failure',
-    storageState: {
-      cookies: [
-        {
-          name: demoSessionCookie,
-          value: 'active',
-          domain: '127.0.0.1',
-          path: '/',
-          expires: -1,
-          httpOnly: false,
-          secure: false,
-          sameSite: 'Lax',
-        },
-      ],
-      origins: [],
-    },
   },
   projects: [
+    { name: 'login', testMatch: /auth\.setup\.ts/ },
     {
       name: 'chromium',
+      dependencies: ['login'],
       use: {
+        storageState: 'test-results/admin.json',
         ...devices['Desktop Chrome'],
         ...(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}),
       },

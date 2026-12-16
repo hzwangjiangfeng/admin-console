@@ -23,3 +23,14 @@
   gap: 12px;
   color: var(--secondary);
 }
+
+.accounts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 6px;
+  color: var(--secondary);
+}
+
+.accounts code {
+  color: var(--text);
+}
