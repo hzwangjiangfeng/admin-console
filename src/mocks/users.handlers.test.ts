@@ -1,7 +1,14 @@
 import { expect, it } from 'vitest';
 import { login, logout, getCurrentUser } from '../api/auth.api';
 import { createUser, deleteUser, getUsers, resetPassword, updateUser } from '../api/users.api';
-import { createArticle, deleteArticle, getArticle, updateArticle } from '../api/articles.api';
+import {
+  performArticleAction,
+  getArticleReviewRecords,
+  createArticle,
+  deleteArticle,
+  getArticle,
+  updateArticle,
+} from '../api/articles.api';
 import { updateChannel, createChannel, deleteChannel } from '../api/channels.api';
 import { http } from '../lib/http';
 import { userParams } from '../utils/users';
@@ -118,6 +125,7 @@ it('checks current permissions on every request and revokes existing sessions on
 it.each(['viewer', 'editor', 'reviewer'])(
   'enforces %s permissions for articles, uploads, channels and accounts',
   async (role) => {
+    await performArticleAction({ id: 2, action: 'submit' });
     const profile = await login({ username: role, password: role + '-demo' });
     expect(profile.role).toBe(role);
     await expect(list()).rejects.toMatchObject({ status: 403 });
@@ -138,22 +146,32 @@ it.each(['viewer', 'editor', 'reviewer'])(
         response: { status: 403 },
       });
     }
+    const approve = { id: 2, action: 'approve', reviewRound: 1 } as const;
     if (role === 'reviewer') {
-      await expect(
-        updateArticle(1, { status: 'published', title: '混合提交' }),
-      ).rejects.toMatchObject({ status: 422 });
-      await expect(updateArticle(1, { status: 'published' })).resolves.toMatchObject({
-        status: 'published',
-      });
-      await expect(updateArticle(1, { status: 'archived' })).resolves.toMatchObject({
+      expect(await performArticleAction(approve)).toMatchObject({ status: 'published' });
+      expect(await performArticleAction({ id: 2, action: 'archive' })).toMatchObject({
         status: 'archived',
       });
     } else {
-      await expect(updateArticle(1, { status: 'published' })).rejects.toMatchObject({
+      await expect(performArticleAction(approve)).rejects.toMatchObject({ status: 403 });
+      await expect(performArticleAction({ id: 4, action: 'archive' })).rejects.toMatchObject({
         status: 403,
       });
-      await expect(updateArticle(4, { status: 'archived' })).rejects.toMatchObject({ status: 403 });
     }
+    if (role === 'editor') {
+      await performArticleAction({ id: 1, action: 'submit' });
+      await performArticleAction({ id: 1, action: 'withdraw', reviewRound: 1 });
+    } else {
+      await expect(performArticleAction({ id: 1, action: 'submit' })).rejects.toMatchObject({
+        status: 403,
+      });
+      await expect(
+        performArticleAction({ id: 2, action: 'withdraw', reviewRound: 1 }),
+      ).rejects.toMatchObject({ status: 403 });
+    }
+    if (role === 'viewer')
+      await expect(getArticleReviewRecords(2)).rejects.toMatchObject({ status: 403 });
+    else expect((await getArticleReviewRecords(2)).length).toBeGreaterThan(0);
     await logout();
     expect(await getCurrentUser()).toBeNull();
     document.cookie = demoSessionCookie + '=active; Path=/';

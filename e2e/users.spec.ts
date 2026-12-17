@@ -100,8 +100,8 @@ for (const role of ['viewer', 'editor', 'reviewer']) {
     );
     await expect(page.getByRole('button', { name: '导出 CSV' })).toHaveCount(0);
     const draft = page.locator('tr[data-row-key="30"]');
-    await expect(draft.getByRole('button', { name: '发布', exact: true })).toHaveCount(
-      role === 'reviewer' ? 1 : 0,
+    await expect(draft.getByRole('button', { name: '提交审核', exact: true })).toHaveCount(
+      role === 'editor' ? 1 : 0,
     );
     await expect(draft.getByRole('link', { name: '编辑' })).toHaveCount(role === 'editor' ? 1 : 0);
     await page.goto('/admin/articles/4/edit');
@@ -129,7 +129,11 @@ test('upgrades the previous demo database without replacing articles and channel
         const read = store.get('data');
         read.onsuccess = () => {
           const { articleStore, channelStore } = read.result;
+          delete articleStore.reviews;
+          delete articleStore.nextReviewId;
+          for (const article of articleStore.articles) delete article.reviewRound;
           articleStore.articles[0].title = '升级前文章';
+          articleStore.articles[0].status = 'published';
           channelStore.channels[0].name = '原频道';
           store.put({ articleStore, channelStore }, 'data');
         };
@@ -149,4 +153,9 @@ test('upgrades the previous demo database without replacing articles and channel
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page.getByRole('heading', { name: '升级前文章' })).toBeVisible();
   await expect(page.getByText('原频道')).toBeVisible();
+  await expect(page.getByText('已发布', { exact: true })).toBeVisible();
+  await expect(page.getByText('暂无审核记录')).toBeVisible();
+  expect(
+    await page.evaluate(async () => (await fetch('/api/admin/articles/1')).json()),
+  ).toMatchObject({ status: 'published', reviewRound: 0 });
 });

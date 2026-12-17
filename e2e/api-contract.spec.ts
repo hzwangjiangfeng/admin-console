@@ -12,10 +12,10 @@ test('bypassed Mock is an explicit recoverable error, not cached HTML success', 
     if (new URL(request.url()).pathname === '/api/admin/articles') apiRequests++;
   });
   await page.goto('/admin/articles');
+  await expect(page.getByRole('alert')).toContainText('Mock 未接管 API 请求');
   expect(await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL)).toContain(
     'mockServiceWorker.js',
   );
-  await expect(page.getByRole('alert')).toContainText('Mock 未接管 API 请求');
   expect(apiRequests).toBe(0);
   await session.send('Network.setBypassServiceWorker', { bypass: false });
   await page.getByRole('button', { name: '重试', exact: true }).click();

@@ -71,7 +71,14 @@ test('a channel can be created, renamed and disabled while its article still wor
   await page.getByRole('textbox', { name: '正文' }).fill('禁用后编辑正文');
   await page.getByRole('button', { name: '提交' }).click();
   await expect(page).toHaveURL('/admin/articles?channelId=4');
-  await row.getByRole('button', { name: '发布', exact: true }).click();
+  await row.getByRole('button', { name: '提交审核', exact: true }).click();
+  await row.getByRole('link', { name: '审核', exact: true }).click();
+  await page.getByRole('button', { name: '审核通过' }).click();
+  await page.getByRole('button', { name: '确认通过' }).click();
+  await expect(page.getByText('第 1 轮 · 审核通过')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('第 1 轮 · 审核通过')).toBeVisible();
+  await page.getByRole('button', { name: '返回列表' }).click();
   await expect(row.getByText('已发布', { exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: '导出 CSV' }).click();

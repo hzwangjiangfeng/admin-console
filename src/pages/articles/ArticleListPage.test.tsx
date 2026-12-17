@@ -94,31 +94,33 @@ it('moves back one page when archiving the last result in a published filter', a
 });
 
 it('shows only the current status action and keeps the original status on failure', async () => {
-  resetArticleStore([makeArticle({ title: '待发布文章' })]);
+  resetArticleStore([makeArticle({ title: '待送审文章' })]);
   server.use(
-    http.patch('*/api/admin/articles/1', () =>
-      HttpResponse.json({ code: 'REQUEST_ERROR', message: '无法发布' }, { status: 500 }),
+    http.post('*/api/admin/articles/1/submit-review', () =>
+      HttpResponse.json({ code: 'REQUEST_ERROR', message: '无法送审' }, { status: 500 }),
     ),
   );
   const { user } = renderApp('/admin/articles');
-  const row = (await screen.findByText('待发布文章')).closest('tr')!;
+  const row = (await screen.findByText('待送审文章')).closest('tr')!;
   expect(within(row).queryByText(/^(下架|重新发布)$/)).not.toBeInTheDocument();
-  const publish = within(row).getByText('发布').closest('button');
-  await user.click(within(row).getByText('发布'));
-  expect(await screen.findByText('无法发布')).toBeVisible();
+  const submit = within(row).getByText('提交审核').closest('button');
+  await user.click(within(row).getByText('提交审核'));
+  expect(await screen.findByText('无法送审')).toBeVisible();
   expect(within(row).getByText('草稿')).toBeVisible();
-  expect(publish).toBeEnabled();
+  expect(submit).toBeEnabled();
 });
 
-it('shows the new status and action after republishing', async () => {
+it('resubmits archived content and withdraws it using the list round', async () => {
   resetArticleStore([makeArticle({ title: '恢复文章', status: 'archived' })]);
   const { user } = renderApp('/admin/articles');
-  const row = (await screen.findByText('恢复文章')).closest('tr')!;
-  expect(within(row).getByText('已下架')).toBeVisible();
-  await user.click(within(row).getByText('重新发布'));
-  expect(await within(row).findByText('已发布')).toBeVisible();
-  expect(within(row).getByText('下架')).toBeVisible();
-  expect(within(row).queryByText('重新发布')).not.toBeInTheDocument();
+  const row = within((await screen.findByText('恢复文章')).closest('tr')!);
+  await user.click(row.getByText('提交审核'));
+  expect(await row.findByText('待审核')).toBeVisible();
+  expect(row.queryByText('编辑')).not.toBeInTheDocument();
+  expect(row.getByLabelText('删除《恢复文章》')).toBeDisabled();
+  expect(row.getByText('审核')).toHaveAttribute('href', '/admin/articles/1');
+  await user.click(row.getByText('撤回审核'));
+  expect(await row.findByText('草稿')).toBeVisible();
 });
 it('sorts by either time field in both directions and resets only the page', async () => {
   const { user, router } = renderApp(
@@ -322,39 +324,34 @@ it('enables each batch action only when all selected articles are eligible', asy
   const all = screen.getByRole('checkbox', { name: '全选当前页' });
 
   await user.click(draft!);
-  const publishButton = screen.getByText('批量发布').closest('button')!;
+  expect(screen.queryByText('批量发布')).not.toBeInTheDocument();
   const archiveButton = screen.getByText('批量下架').closest('button')!;
   const deleteButton = screen.getByText('批量删除').closest('button')!;
   const disabledActions = () => ({
-    publish: publishButton.hasAttribute('disabled'),
     archive: archiveButton.hasAttribute('disabled'),
     delete: deleteButton.hasAttribute('disabled'),
   });
-  const publishHint = '仅支持草稿和已下架文章';
   const archiveHint = '仅支持已发布文章';
-  expect(disabledActions()).toEqual({ publish: false, archive: true, delete: false });
+  expect(disabledActions()).toEqual({ archive: true, delete: false });
 
   await user.click(archived);
-  expect(disabledActions()).toEqual({ publish: false, archive: true, delete: false });
-  expect(screen.queryByText(publishHint)).not.toBeInTheDocument();
+  expect(disabledActions()).toEqual({ archive: true, delete: false });
   expect(screen.queryByText(archiveHint)).not.toBeInTheDocument();
   expect(archiveButton).toHaveAccessibleDescription(archiveHint);
   expect(all).toBePartiallyChecked();
 
   await user.click(draft!);
-  expect(disabledActions()).toEqual({ publish: false, archive: true, delete: false });
+  expect(disabledActions()).toEqual({ archive: true, delete: false });
 
   await user.click(draft!);
   await user.click(published);
   expect(all).toBeChecked();
-  expect(disabledActions()).toEqual({ publish: true, archive: true, delete: true });
-  expect(deleteButton).toHaveAccessibleDescription('已发布文章请先下架');
+  expect(disabledActions()).toEqual({ archive: true, delete: true });
+  expect(deleteButton).toHaveAccessibleDescription('仅支持草稿、已驳回和已下架文章');
 
   await user.click(draft!);
   await user.click(archived);
-  expect(disabledActions()).toEqual({ publish: true, archive: false, delete: true });
-  expect(screen.queryByText(publishHint)).not.toBeInTheDocument();
-  expect(publishButton).toHaveAccessibleDescription(publishHint);
+  expect(disabledActions()).toEqual({ archive: false, delete: true });
   expect(screen.queryByText(archiveHint)).not.toBeInTheDocument();
 });
 
@@ -387,7 +384,6 @@ it('selects the current page and clears selection on cancellation or navigation'
 it.each([
   { action: '删除', change: 'becomes published' },
   { action: '删除', change: 'leaves the current page' },
-  { action: '发布', change: 'becomes published' },
 ])(
   'blocks the batch $action confirmation if a selected article $change while the dialog is open',
   async ({ action, change }) => {
@@ -415,79 +411,79 @@ it.each([
   },
 );
 
-it('keeps writes locked without showing a target change warning during a batch publish', async () => {
-  const draft = makeArticle({ title: '草稿文章' });
-  resetArticleStore([draft]);
-  let finishPublish!: () => void;
+it('keeps writes locked without showing a target change warning during a batch archive', async () => {
+  const article = makeArticle({ title: '文章甲', status: 'published' });
+  resetArticleStore([article]);
+  let finishArchive!: () => void;
   const pending = new Promise<void>((resolve) => {
-    finishPublish = resolve;
+    finishArchive = resolve;
   });
   server.use(
-    http.patch('*/api/admin/articles/1', async () => {
+    http.post('*/api/admin/articles/1/archive', async () => {
       await pending;
-      return HttpResponse.json({ code: 'INTERNAL_ERROR', message: '无法发布' }, { status: 500 });
+      return HttpResponse.json({ code: 'INTERNAL_ERROR', message: '无法下架' }, { status: 500 });
     }),
   );
   const { user, queryClient } = renderApp('/admin/articles');
-  const row = (await screen.findByText('草稿文章')).closest('tr')!;
-  const checkbox = within(row).getByLabelText('选择《草稿文章》');
-  const singlePublish = within(row).getByText('发布', { exact: true }).closest('button');
-  const singleDelete = within(row).getByLabelText('删除《草稿文章》');
+  const row = (await screen.findByText('文章甲')).closest('tr')!;
+  const checkbox = within(row).getByLabelText('选择《文章甲》');
+  const singleArchive = within(row).getByText('下架', { exact: true }).closest('button');
+  const singleDelete = within(row).getByLabelText('删除《文章甲》');
   await user.click(checkbox);
-  await user.click(screen.getByText('批量发布').closest('button')!);
-  const confirm = screen.getByLabelText('确认发布');
+  await user.click(screen.getByText('批量下架').closest('button')!);
+  const confirm = screen.getByLabelText('确认下架');
 
   try {
     await user.click(confirm);
     expect(confirm).toBeDisabled();
-    expect(singlePublish).toBeDisabled();
+    expect(singleArchive).toBeDisabled();
     expect(singleDelete).toBeDisabled();
     act(() => {
       queryClient.setQueryData(articleKeys.list(DEFAULT_ARTICLE_PARAMS), {
-        items: [{ ...draft, status: 'published' }],
+        items: [{ ...article, status: 'archived' }],
         total: 1,
       });
     });
-    await within(row).findByText('已发布');
-    expect(screen.queryByText('待发布文章已变更，请关闭弹窗后重新选择。')).not.toBeInTheDocument();
+    await within(row).findByText('已下架');
+    expect(screen.queryByText('待下架文章已变更，请关闭弹窗后重新选择。')).not.toBeInTheDocument();
   } finally {
-    finishPublish();
+    finishArchive();
   }
 
-  expect(await screen.findByText('批量发布失败，请重试')).toBeVisible();
-  await within(row).findByText('草稿');
+  expect(await screen.findByText('批量下架失败，请重试')).toBeVisible();
+  await within(row).findByText('已发布');
   expect(checkbox).toBeChecked();
 });
 
-it('keeps a failed batch publish selected for retry while updating successful articles', async () => {
+it('keeps a failed batch archive selected for retry while updating successful articles', async () => {
   resetArticleStore([
-    makeArticle({ id: 1, title: '草稿文章' }),
-    makeArticle({ id: 2, title: '下架文章', status: 'archived' }),
+    makeArticle({ id: 1, title: '文章甲', status: 'published' }),
+    makeArticle({ id: 2, title: '文章乙', status: 'published' }),
   ]);
   server.use(
-    http.patch(
-      '*/api/admin/articles/2',
-      () => HttpResponse.json({ code: 'INTERNAL_ERROR', message: '无法发布' }, { status: 500 }),
+    http.post(
+      '*/api/admin/articles/2/archive',
+      () => HttpResponse.json({ code: 'INTERNAL_ERROR', message: '无法下架' }, { status: 500 }),
       { once: true },
     ),
   );
   const { user } = renderApp('/admin/articles');
-  const draftRow = (await screen.findByText('草稿文章')).closest('tr')!;
-  const archivedRow = screen.getByText('下架文章').closest('tr')!;
+  const firstRow = (await screen.findByText('文章甲')).closest('tr')!;
+  const secondRow = screen.getByText('文章乙').closest('tr')!;
   await user.click(screen.getByRole('checkbox', { name: '全选当前页' }));
-  await user.click(screen.getByRole('button', { name: '批量发布' }));
-  await user.click(screen.getByLabelText('确认发布'));
+  await user.click(screen.getByRole('button', { name: '批量下架' }));
+  await user.click(screen.getByLabelText('确认下架'));
 
-  expect(await screen.findByText('已发布 1 篇，1 篇失败')).toBeVisible();
-  expect(await within(draftRow).findByText('已发布')).toBeVisible();
-  expect(within(archivedRow).getByText('已下架')).toBeVisible();
-  expect(within(draftRow).getByRole('checkbox')).not.toBeChecked();
-  expect(within(archivedRow).getByRole('checkbox')).toBeChecked();
+  expect(await screen.findByText('已下架 1 篇，1 篇失败')).toBeVisible();
+  expect(await within(firstRow).findByText('已下架')).toBeVisible();
+  expect(within(secondRow).getByText('已发布')).toBeVisible();
+  expect(within(firstRow).getByRole('checkbox')).not.toBeChecked();
+  expect(within(secondRow).getByRole('checkbox')).toBeChecked();
 
-  await user.click(screen.getByRole('button', { name: '批量发布' }));
-  await user.click(screen.getByLabelText('确认发布'));
-  expect(await within(archivedRow).findByText('已发布')).toBeVisible();
-  expect(within(archivedRow).getByRole('checkbox')).not.toBeChecked();
+  await user.click(screen.getByRole('button', { name: '批量下架' }));
+  await user.click(screen.getByLabelText('确认下架'));
+  expect(await within(secondRow).findByText('已下架')).toBeVisible();
+  expect(within(secondRow).getByRole('checkbox')).not.toBeChecked();
 });
 
 it('returns to the first page when batch archiving empties a published page', async () => {
@@ -887,4 +883,25 @@ it('reports a missing URL channel after a successful query and clears only that 
     expect(search.get('keyword')).toBe('React');
     expect(search.get('status')).toBe('draft');
   });
+});
+
+it('repairs a filtered page that lost its last article during review in detail', async () => {
+  resetArticleStore([
+    makeArticle({ title: '另一篇待审核文章', status: 'pending_review', reviewRound: 1 }),
+  ]);
+  const { router } = renderApp('/admin/articles?status=pending_review&page=2&pageSize=1');
+  expect(await screen.findByText('另一篇待审核文章')).toBeVisible();
+  expect(new URLSearchParams(router.state.location.search).get('page')).toBe('1');
+});
+
+it('refreshes the pending list after a stale withdrawal without withdrawing the new round', async () => {
+  const pending = makeArticle({ status: 'pending_review', reviewRound: 1 });
+  resetArticleStore([pending]);
+  const { user } = renderApp('/admin/articles?status=pending_review');
+  await screen.findByText('撤回审核');
+  resetArticleStore([{ ...pending, title: '新一轮文章', reviewRound: 2 }]);
+  await user.click(screen.getByText('撤回审核'));
+  expect(await screen.findByText('审核轮次已变化，请重新确认文章内容')).toBeVisible();
+  expect(await screen.findByText('新一轮文章')).toBeVisible();
+  expect(articleStore.articles[0].status).toBe('pending_review');
 });

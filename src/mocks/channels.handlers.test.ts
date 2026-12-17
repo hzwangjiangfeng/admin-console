@@ -6,6 +6,7 @@ import {
   getArticles,
   getArticleStats,
   updateArticle,
+  performArticleAction,
 } from '../api/articles.api';
 import { createChannel, deleteChannel, getChannels, updateChannel } from '../api/channels.api';
 import { makeArticle } from '../test/fixtures';
@@ -48,7 +49,7 @@ it('counts draft, published and archived references and blocks deletion until no
   ]);
   expect((await getChannels()).find(({ id }) => id === 1)?.articleCount).toBe(3);
   await expect(deleteChannel(1)).rejects.toMatchObject({ status: 409, code: 'CHANNEL_IN_USE' });
-  await updateArticle(2, { status: 'archived' });
+  await performArticleAction({ id: 2, action: 'archive' });
   await deleteArticle(2);
   await deleteArticle(3);
   expect((await getChannels()).find(({ id }) => id === 1)?.articleCount).toBe(1);
@@ -76,8 +77,14 @@ it('rejects new disabled associations while keeping existing articles editable a
     channelId: channel.id,
     content: '继续编辑',
   });
-  for (const status of ['published', 'archived', 'published'] as const)
-    await expect(updateArticle(article.id, { status })).resolves.toMatchObject({ status });
+  const id = article.id;
+  await performArticleAction({ id, action: 'submit' });
+  await performArticleAction({ id, action: 'approve', reviewRound: 1 });
+  await performArticleAction({ id, action: 'archive' });
+  await performArticleAction({ id, action: 'submit' });
+  expect(await performArticleAction({ id, action: 'approve', reviewRound: 2 })).toMatchObject({
+    status: 'published',
+  });
   const list = await getArticles({ ...DEFAULT_ARTICLE_PARAMS, channelId: channel.id });
   expect(list.items.map(({ id }) => id)).toEqual([article.id]);
   expect((await getArticleStats()).byChannel).toContainEqual({ channelId: channel.id, count: 1 });

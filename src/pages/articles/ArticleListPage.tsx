@@ -1,5 +1,4 @@
 import { usePermission } from '../../hooks/usePermission';
-import { canEditArticle } from '../../constants/permissions';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -28,19 +27,15 @@ import { getArticles } from '../../api/articles.api';
 import ArticleCoverImage from '../../components/articles/ArticleCoverImage';
 import ArticlePreviewDrawer from '../../components/articles/ArticlePreviewDrawer';
 import ArticleStatusTag from '../../components/articles/ArticleStatusTag';
-import {
-  ARTICLE_STATUS_NEXT,
-  STATUS_ACTION_LABELS,
-  STATUS_OPTIONS,
-} from '../../constants/articleStatuses';
+import { getArticleRules, REVIEW_LABELS, STATUS_OPTIONS } from '../../constants/articleStatuses';
 import ChannelQueryError from '../../components/channels/ChannelQueryError';
 import { channelListOptions, useChannelListQuery } from '../../hooks/channels/useChannelQueries';
 import { getChannelName } from '../../utils/channels';
 import {
   useDeleteArticleMutation,
   useDeleteArticlesMutation,
-  useUpdateArticleMutation,
-  useUpdateArticlesStatusMutation,
+  useArticleActionMutation,
+  useArchiveArticlesMutation,
 } from '../../hooks/articles/useArticleMutations';
 import { useArticleListQuery } from '../../hooks/articles/useArticleQueries';
 import { useSessionActive } from '../../hooks/useSessionActive';
@@ -51,6 +46,7 @@ import { normalizeArticleParams, serializeArticleParams } from '../../utils/arti
 import { createArticleListState } from '../../utils/articles/navigation';
 import { downloadFile } from '../../utils/downloadFile';
 import type {
+  ArticleActionInput,
   ArticleDateField,
   ArticleListItem,
   ArticleListParams,
@@ -59,14 +55,12 @@ import type {
 import styles from './ArticlePages.module.css';
 
 /* 批量操作 */
-const BATCH_ACTIONS = ['publish', 'archive', 'delete'] as const;
+const BATCH_ACTIONS = ['archive', 'delete'] as const;
 type BatchAction = (typeof BATCH_ACTIONS)[number];
 const BATCH_ACTION_TEXT = {
-  publish: { label: '发布', hint: '仅支持草稿和已下架文章' },
   archive: { label: '下架', hint: '仅支持已发布文章' },
-  delete: { label: '删除', hint: '已发布文章请先下架' },
+  delete: { label: '删除', hint: '仅支持草稿、已驳回和已下架文章' },
 } satisfies Record<BatchAction, { label: string; hint: string }>;
-const BATCH_TARGET_STATUS = { publish: 'published', archive: 'archived' } as const;
 
 /* CSV 导出限制 */
 const MAX_EXPORT_ROWS = 1000;
@@ -221,7 +215,8 @@ export default function ArticleListPage() {
     if (repairSearch !== null && repairSearch !== searchString) {
       setRepairSearch(null);
     }
-    if (!params.dateRange && repairSearch !== searchString) return;
+    // 详情审核或编辑也会让文章离开原来的状态筛选结果。
+    if (!params.dateRange && !params.status && repairSearch !== searchString) return;
     if (query.fetchStatus !== 'idle' || !query.isSuccess) return;
     // 计算最后一个有效页码
     const lastPage = Math.max(1, Math.ceil(query.data.total / params.pageSize));
@@ -241,25 +236,14 @@ export default function ArticleListPage() {
     setSearch,
   ]);
 
-  /* 更新状态 */
-  // 更新状态的异步操作
-  const statusUpdate = useUpdateArticleMutation();
-  // 更新状态操作
-  function changeArticleStatus(row: ArticleListItem) {
-    // 根据状态流转表提交目标状态，不修改标题、正文等其他字段
-    statusUpdate.mutate(
-      { id: row.id, input: { status: ARTICLE_STATUS_NEXT[row.status] } },
-      {
-        onSuccess: () => {
-          // 状态变更可能让文章离开当前筛选结果，等列表刷新后再检查页码
-          if (params.status !== null) setRepairSearch(searchString);
-          // 显示成功提示，void 明确表示不等待消息关闭（省略其实也是一样的效果）
-          void message.success(`${STATUS_ACTION_LABELS[row.status]}成功`);
-        },
-        // 请求失败时不更改列表里的状态，只提示失败原因
-        onError: (error) => void message.error(error.message),
-      },
-    );
+  /* 单篇文章的提交审核、撤回审核和下架 */
+  const statusUpdate = useArticleActionMutation();
+  function changeArticleStatus(input: ArticleActionInput) {
+    const label = input.action === 'archive' ? '下架' : REVIEW_LABELS[input.action];
+    statusUpdate.mutate(input, {
+      onSuccess: () => void message.success(`${label}成功`),
+      onError: (error) => void message.error(error.message),
+    });
   }
 
   /* 批量操作 */
@@ -283,19 +267,14 @@ export default function ArticleListPage() {
   const visibleSelectedIds = selectedRows.map((row) => row.id);
   // 判断允许执行哪些批量操作
   const batchEligible = {
-    delete: selectedRows.every((row) => row.status !== 'published'),
-    publish: selectedRows.every(
-      (row) => ARTICLE_STATUS_NEXT[row.status] === BATCH_TARGET_STATUS.publish,
-    ),
-    archive: selectedRows.every(
-      (row) => ARTICLE_STATUS_NEXT[row.status] === BATCH_TARGET_STATUS.archive,
-    ),
+    delete: selectedRows.every((row) => getArticleRules(row.status).delete),
+    archive: selectedRows.every((row) => getArticleRules(row.status).archive),
   };
 
   // 批量删除的异步操作
   const batchDeletion = useDeleteArticlesMutation();
   // 批量状态更新的异步操作
-  const batchStatusUpdate = useUpdateArticlesStatusMutation();
+  const batchStatusUpdate = useArchiveArticlesMutation();
 
   // 是否有批量请求正在执行
   const batchPending = batchDeletion.isPending || batchStatusUpdate.isPending;
@@ -332,10 +311,7 @@ export default function ArticleListPage() {
       const result =
         batchAction === 'delete'
           ? await batchDeletion.mutateAsync(selectedIds)
-          : await batchStatusUpdate.mutateAsync({
-              ids: selectedIds,
-              status: BATCH_TARGET_STATUS[batchAction],
-            });
+          : await batchStatusUpdate.mutateAsync(selectedIds);
       const succeededIds = 'deletedIds' in result ? result.deletedIds : result.updatedIds;
       // 关闭批量确认弹窗
       setBatchAction(null);
@@ -346,10 +322,7 @@ export default function ArticleListPage() {
 
       // 移除操作成功的文章 ID，保留失败项
       setSelectedIds((ids) => ids.filter((id) => !succeededIds.includes(id)));
-      // 批量删除或存在状态筛选时的批量发布/下架，可能减少当前列表的总条数，因此需要在列表刷新后检查并修正页码
-      if (batchAction === 'delete' || params.status !== null) {
-        setRepairSearch(searchString);
-      }
+      if (batchAction === 'delete') setRepairSearch(searchString);
 
       if (result.failedIds.length > 0)
         void message.warning(
@@ -502,64 +475,100 @@ export default function ArticleListPage() {
       title: '操作',
       key: 'actions',
       width: 320,
-      render: (_, row) => (
-        <Space>
-          <Button
-            type="link"
-            aria-haspopup="dialog"
-            style={{ paddingInline: 0 }}
-            onClick={(event) => {
-              // 保存当前绑定点击事件的 DOM 元素，也就是预览按钮
-              previewTrigger.current = event.currentTarget;
-              setPreviewId(row.id);
-            }}
-          >
-            预览
-          </Button>
-          {canEditArticle(can, row.status) && (
-            <Link to={`/admin/articles/${row.id}/edit`} state={from}>
-              编辑
-            </Link>
-          )}
-          {can('article:create') && (
-            <Link
-              to={`/admin/articles/new?copyFrom=${row.id}`}
-              state={from}
-              aria-label={`复制《${row.title}》`}
-            >
-              复制
-            </Link>
-          )}
-          {can(row.status === 'published' ? 'article:archive' : 'article:publish') && (
+      render: (_, row) => {
+        const { id, status, reviewRound } = row;
+        const allowed = getArticleRules(status);
+        const canApprove = allowed.approve && can('article:approve');
+        const canReject = allowed.reject && can('article:reject');
+        const statusButtonProps = {
+          className: styles.statusAction,
+          loading: statusUpdate.isPending && statusUpdate.variables?.id === id,
+          disabled: statusUpdate.isPending || query.isFetching || batchPending,
+        };
+        let deleteHint;
+        if (!allowed.delete) {
+          deleteHint = status === 'published' ? '请先下架再删除' : '请先撤回审核再删除';
+        }
+        return (
+          <Space>
             <Button
               type="link"
-              className={styles.statusAction}
-              loading={statusUpdate.isPending && statusUpdate.variables?.id === row.id}
-              disabled={statusUpdate.isPending || query.isFetching || batchPending}
-              onClick={() => changeArticleStatus(row)}
+              aria-haspopup="dialog"
+              style={{ paddingInline: 0 }}
+              onClick={(event) => {
+                // 保存当前绑定点击事件的 DOM 元素，也就是预览按钮
+                previewTrigger.current = event.currentTarget;
+                setPreviewId(id);
+              }}
             >
-              {STATUS_ACTION_LABELS[row.status]}
+              预览
             </Button>
-          )}
-          {can('article:delete') && (
-            <span title={row.status === 'published' ? '请先下架再删除' : undefined}>
+            {allowed.edit && can('article:update') && (
+              <Link to={`/admin/articles/${id}/edit`} state={from}>
+                编辑
+              </Link>
+            )}
+            {can('article:create') && (
+              <Link
+                to={`/admin/articles/new?copyFrom=${id}`}
+                state={from}
+                aria-label={`复制《${row.title}》`}
+              >
+                复制
+              </Link>
+            )}
+            {(canApprove || canReject) && (
+              <Link to={`/admin/articles/${id}`} state={from}>
+                审核
+              </Link>
+            )}
+            {allowed.submit && can('article:submit-review') && (
               <Button
                 type="link"
-                danger
-                disabled={row.status === 'published' || batchPending}
-                aria-description={row.status === 'published' ? '请先下架再删除' : undefined}
-                aria-label={`删除《${row.title}》`}
-                onClick={() => {
-                  deletion.reset(); // 关掉上一次的错误提示
-                  setDeleteId(row.id);
-                }}
+                {...statusButtonProps}
+                onClick={() => changeArticleStatus({ id, action: 'submit' })}
               >
-                删除
+                提交审核
               </Button>
-            </span>
-          )}
-        </Space>
-      ),
+            )}
+            {allowed.withdraw && can('article:withdraw-review') && (
+              <Button
+                type="link"
+                {...statusButtonProps}
+                onClick={() => changeArticleStatus({ id, action: 'withdraw', reviewRound })}
+              >
+                撤回审核
+              </Button>
+            )}
+            {allowed.archive && can('article:archive') && (
+              <Button
+                type="link"
+                {...statusButtonProps}
+                onClick={() => changeArticleStatus({ id, action: 'archive' })}
+              >
+                下架
+              </Button>
+            )}
+            {can('article:delete') && (
+              <span title={deleteHint}>
+                <Button
+                  type="link"
+                  danger
+                  disabled={!allowed.delete || batchPending}
+                  aria-description={deleteHint}
+                  aria-label={`删除《${row.title}》`}
+                  onClick={() => {
+                    deletion.reset(); // 关掉上一次的错误提示
+                    setDeleteId(id);
+                  }}
+                >
+                  删除
+                </Button>
+              </span>
+            )}
+          </Space>
+        );
+      },
     },
   ];
 

@@ -1,9 +1,9 @@
 import { http, HttpResponse } from 'msw';
-import { ARTICLE_STATUS_NEXT } from '../constants/articleStatuses';
-import type { Article, FieldErrors } from '../types/articles';
+import { isPositiveInteger, isRecord } from '../api/request';
+import { ARTICLE_ACTION_PATHS, getArticleRules } from '../constants/articleStatuses';
+import type { Article, ArticleReviewAction, ArticleStatus, FieldErrors } from '../types/articles';
 import { summarizeArticles } from './articleStats';
 import { withAccess, forbidden } from './auth.handlers';
-import { canEditArticle } from '../constants/permissions';
 import {
   isArticleDateField,
   normalizeArticleParams,
@@ -17,7 +17,77 @@ const malformed = () =>
 const validationError = (fieldErrors: FieldErrors, message = '请检查表单内容') =>
   HttpResponse.json({ code: 'VALIDATION_ERROR', message, fieldErrors }, { status: 422 });
 
+function articleAction(action: ArticleReviewAction | 'archive', toStatus: ArticleStatus) {
+  const path = ARTICLE_ACTION_PATHS[action];
+  return http.post(`*/api/admin/articles/:id/${path}`, async ({ params, request }) => {
+    const input: unknown = request.body ? await request.json().catch(() => null) : {};
+    return withAccess(
+      'readwrite',
+      `article:${path}`,
+      ({ articleStore, userStore }, _can, actorId) => {
+        const article = articleStore.articles.find(
+          (a) => a.id === parseArticleId(String(params.id)),
+        );
+        if (!article) return notFound();
+        const fromStatus = article.status;
+        if (!getArticleRules(fromStatus)[action])
+          return HttpResponse.json(
+            { code: 'INVALID_STATUS_TRANSITION', message: '文章状态已变化，请重新确认' },
+            { status: 409 },
+          );
+        if (!isRecord(input)) return malformed();
+        let comment: string | null = null;
+        if (action !== 'submit' && action !== 'archive') {
+          if (!isPositiveInteger(input.reviewRound)) return validationError({}, '审核轮次无效');
+          if (input.reviewRound !== article.reviewRound)
+            return HttpResponse.json(
+              { code: 'REVIEW_ROUND_MISMATCH', message: '审核轮次已变化，请重新确认文章内容' },
+              { status: 409 },
+            );
+          if (action !== 'withdraw') {
+            if (input.comment !== undefined && typeof input.comment !== 'string')
+              return malformed();
+            comment = input.comment?.trim() || null;
+            if (action === 'reject' && !comment) return validationError({}, '请填写驳回原因');
+          }
+        }
+        article.status = toStatus;
+        article.updatedAt = new Date().toISOString();
+        if (action === 'submit') article.reviewRound++;
+        if (action !== 'archive') {
+          const operator = userStore.accounts.find((a) => a.user.id === actorId)!.user;
+          articleStore.reviews.push({
+            id: articleStore.nextReviewId++,
+            articleId: article.id,
+            reviewRound: article.reviewRound,
+            action,
+            fromStatus,
+            toStatus,
+            operatorId: actorId,
+            operatorName: operator.nickname,
+            comment,
+            createdAt: article.updatedAt,
+          });
+        }
+        return HttpResponse.json(article);
+      },
+    );
+  });
+}
+
 export const articleHandlers = [
+  articleAction('submit', 'pending_review'),
+  articleAction('withdraw', 'draft'),
+  articleAction('approve', 'published'),
+  articleAction('reject', 'rejected'),
+  articleAction('archive', 'archived'),
+  http.get('*/api/admin/articles/:id/review-records', ({ params }) =>
+    withAccess('readonly', 'article:review-history', ({ articleStore }) => {
+      const id = parseArticleId(String(params.id));
+      if (!articleStore.articles.some((a) => a.id === id)) return notFound();
+      return HttpResponse.json(articleStore.reviews.filter((r) => r.articleId === id).reverse());
+    }),
+  ),
   http.get('*/api/admin/articles', ({ request }) => {
     const search = new URL(request.url).searchParams;
     const p = normalizeArticleParams(search);
@@ -57,12 +127,13 @@ export const articleHandlers = [
       const start = (p.page - 1) * p.pageSize;
       const items = filtered
         .slice(start, start + p.pageSize)
-        .map(({ id, title, channelId, coverUrl, status, createdAt, updatedAt }) => ({
+        .map(({ id, title, channelId, coverUrl, status, reviewRound, createdAt, updatedAt }) => ({
           id,
           title,
           channelId,
           coverUrl,
           status,
+          reviewRound,
           createdAt,
           updatedAt,
         }));
@@ -95,6 +166,7 @@ export const articleHandlers = [
         ...result.values,
         id: articleStore.nextId++,
         status: 'draft',
+        reviewRound: 0,
         createdAt: now,
         updatedAt: now,
       };
@@ -109,7 +181,7 @@ export const articleHandlers = [
     } catch {
       return malformed();
     }
-    return withAccess('readwrite', 'article:view', ({ articleStore, channelStore }, can) => {
+    return withAccess('readwrite', 'article:update', ({ articleStore, channelStore }) => {
       const article = articleStore.articles.find((a) => a.id === parseArticleId(String(params.id)));
       if (!article) return notFound();
       const result = validateArticleInput(input, 'update', {
@@ -117,19 +189,11 @@ export const articleHandlers = [
         retainedChannelId: article.channelId,
       });
       if (!result.ok) return validationError(result.fieldErrors, result.formError);
-      const { status } = result.values;
-      if (status !== undefined) {
-        if (!can(status === 'published' ? 'article:publish' : 'article:archive'))
-          return forbidden();
-        if (ARTICLE_STATUS_NEXT[article.status] !== status)
-          return HttpResponse.json(
-            { code: 'INVALID_STATUS_TRANSITION', message: '当前状态不支持此操作' },
-            { status: 409 },
-          );
-        if (Object.keys(result.values).length !== 1)
-          return validationError({}, '请单独修改文章状态');
-      } else if (!canEditArticle(can, article.status)) return forbidden();
-      Object.assign(article, result.values, { updatedAt: new Date().toISOString() });
+      if (!getArticleRules(article.status).edit) return forbidden();
+      Object.assign(article, result.values, {
+        status: 'draft',
+        updatedAt: new Date().toISOString(),
+      });
       return HttpResponse.json(article);
     });
   }),
@@ -139,12 +203,16 @@ export const articleHandlers = [
         (a) => a.id === parseArticleId(String(params.id)),
       );
       if (index === -1) return notFound();
-      if (articleStore.articles[index].status === 'published')
+      const article = articleStore.articles[index];
+      if (!getArticleRules(article.status).delete)
         return HttpResponse.json(
-          { code: 'ARTICLE_IS_PUBLISHED', message: '已发布文章不能删除，请先下架' },
+          { code: 'ARTICLE_NOT_DELETABLE', message: '待审核或已发布文章不能删除' },
           { status: 409 },
         );
       articleStore.articles.splice(index, 1);
+      articleStore.reviews = articleStore.reviews.filter(
+        (record) => record.articleId !== article.id,
+      );
       return new HttpResponse(null, { status: 204 });
     }),
   ),

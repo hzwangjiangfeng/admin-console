@@ -1,4 +1,4 @@
-import { canEditArticle } from '../../constants/permissions';
+import { getArticleRules } from '../../constants/articleStatuses';
 import { usePermission } from '../../hooks/usePermission';
 import ForbiddenPage from '../ForbiddenPage';
 import { useState } from 'react';
@@ -66,7 +66,9 @@ function ArticleEditSession({ id }: { id: number }) {
   const isSessionActive = useSessionActive();
   const { message } = App.useApp();
   const { can } = usePermission();
-  if (detail.data && !canEditArticle(can, detail.data.status)) return <ForbiddenPage />;
+  if (detail.data && (!getArticleRules(detail.data.status).edit || !can('article:update'))) {
+    return <ForbiddenPage />;
+  }
 
   return (
     <section>

@@ -1,5 +1,4 @@
 import type { ArticleFormValues, UpdateArticleInput, FieldErrors } from '../../types/articles';
-import { isArticleStatus } from '../../constants/articleStatuses';
 import type { Channel } from '../../types/channels';
 import { canSelectChannel } from '../channels';
 import { isCoverUrl } from './cover';
@@ -32,17 +31,11 @@ export function validateArticleInput(
     return { ok: false, fieldErrors, formError: '请求体必须是对象' };
   const input = value as Record<string, unknown>;
   const allowed = ['title', 'channelId', 'content', 'coverUrl'];
-  if (mode === 'update') allowed.push('status');
   if (Object.keys(input).some((key) => !allowed.includes(key)))
     return { ok: false, fieldErrors, formError: '包含不可编辑的字段' };
   if (mode === 'update' && Object.keys(input).length === 0)
     return { ok: false, fieldErrors, formError: '至少提交一个可编辑字段' };
   const values: UpdateArticleInput = {};
-  if (mode === 'update' && Object.hasOwn(input, 'status')) {
-    if (!isArticleStatus(input.status))
-      return { ok: false, fieldErrors, formError: '无效的文章状态' };
-    values.status = input.status;
-  }
   if (mode === 'create' || Object.hasOwn(input, 'title')) {
     if (
       typeof input.title !== 'string' ||

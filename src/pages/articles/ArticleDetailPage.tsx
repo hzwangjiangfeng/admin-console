@@ -1,5 +1,9 @@
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { Alert, Button, Card, Skeleton, Tag } from 'antd';
+import { usePermission } from '../../hooks/usePermission';
+import { getArticleRules } from '../../constants/articleStatuses';
+import ArticleReviewActions from '../../components/articles/ArticleReviewActions';
+import ArticleReviewTimeline from '../../components/articles/ArticleReviewTimeline';
 import ArticleCoverImage from '../../components/articles/ArticleCoverImage';
 import ArticleMarkdownPreview from '../../components/articles/ArticleMarkdownPreview';
 import ArticleStatusTag from '../../components/articles/ArticleStatusTag';
@@ -49,7 +53,11 @@ function ArticleDetailSession({ id }: { id: number }) {
   const query = useArticleDetailQuery(id);
   // 获取频道列表数据
   const channels = useChannelListQuery();
+  const { can } = usePermission();
   const article = query.data;
+  const allowed = article && getArticleRules(article.status);
+  const canApprove = allowed?.approve && can('article:approve');
+  const canReject = allowed?.reject && can('article:reject');
   if (query.error?.status === 404)
     return (
       <div className={styles.errorPage}>
@@ -98,6 +106,7 @@ function ArticleDetailSession({ id }: { id: number }) {
                   {getChannelName(channels.data, article.channelId)}
                 </Tag>
                 <ArticleStatusTag status={article.status} />
+                {article.reviewRound > 0 && <span>第 {article.reviewRound} 轮审核</span>}
                 <span>
                   创建于 {new Date(article.createdAt).toLocaleString('zh-CN', { hour12: false })}
                 </span>
@@ -107,10 +116,12 @@ function ArticleDetailSession({ id }: { id: number }) {
               </div>
               {article.coverUrl && <ArticleCoverImage src={article.coverUrl} />}
               <ArticleMarkdownPreview className={styles.body} content={article.content} />
+              {(canApprove || canReject) && <ArticleReviewActions key={id} article={article} />}
             </>
           )
         )}
       </Card>
+      {article && can('article:review-history') && <ArticleReviewTimeline id={id} />}
     </section>
   );
 }

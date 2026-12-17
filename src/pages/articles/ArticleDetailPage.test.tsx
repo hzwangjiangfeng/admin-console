@@ -5,6 +5,8 @@ import { renderApp } from '../../test/renderApp';
 import { server } from '../../test/server';
 import { makeArticle } from '../../test/fixtures';
 import { createAppQueryClient } from '../../lib/queryClient';
+import { performArticleAction, getArticle } from '../../api/articles.api';
+import { userStore } from '../../mocks/data/users';
 import { articleKeys } from '../../hooks/articles/articleKeys';
 it('shows article detail and renders HTML-looking body as plain text', async () => {
   server.use(
@@ -98,4 +100,54 @@ it('keeps old data with a retry action for background errors', async () => {
   expect(await screen.findByRole('heading', { name: '旧详情' })).toBeVisible();
   expect(await screen.findByText('详情刷新失败')).toBeVisible();
   expect(screen.getByRole('button', { name: '重试' })).toBeVisible();
+});
+
+it('requires a rejection reason and shows it in the timeline', async () => {
+  await performArticleAction({ id: 1, action: 'submit' });
+  const { user } = renderApp('/admin/articles/1');
+  await user.click(await screen.findByRole('button', { name: '审核驳回' }));
+  await user.click(screen.getByRole('button', { name: '确认驳回' }));
+  expect(await screen.findByText('请填写驳回原因')).toBeVisible();
+  await user.type(screen.getByRole('textbox', { name: '驳回原因' }), '请补充来源');
+  await user.click(screen.getByRole('button', { name: '确认驳回' }));
+  expect(await screen.findByText('已驳回')).toBeVisible();
+  expect(await screen.findByText('第 1 轮 · 审核驳回')).toBeVisible();
+  expect(screen.getByText('请补充来源')).toBeVisible();
+  expect(screen.queryByRole('button', { name: '审核通过' })).not.toBeInTheDocument();
+});
+
+it('does not approve a new round after a background refresh while confirming', async () => {
+  await performArticleAction({ id: 1, action: 'submit' });
+  const { user, queryClient } = renderApp('/admin/articles/1');
+  await user.click(await screen.findByRole('button', { name: '审核通过' }));
+  await performArticleAction({ id: 1, action: 'withdraw', reviewRound: 1 });
+  await performArticleAction({ id: 1, action: 'submit' });
+  await act(() => queryClient.invalidateQueries({ queryKey: articleKeys.detail(1) }));
+  await screen.findByText('第 2 轮审核');
+  await user.click(screen.getByRole('button', { name: '确认通过' }));
+  expect(await screen.findByText('审核轮次已变化，请重新确认文章内容')).toBeVisible();
+  expect(await screen.findByText('第 2 轮 · 提交审核')).toBeVisible();
+  expect((await getArticle(1)).status).toBe('pending_review');
+  await user.click(screen.getByRole('button', { name: '审核通过' }));
+  await user.click(screen.getByRole('button', { name: '确认通过' }));
+  expect(await screen.findByText('第 2 轮 · 审核通过')).toBeVisible();
+  expect(await screen.findByText('已发布')).toBeVisible();
+});
+
+it('does not request or render internal review records for a viewer', async () => {
+  await performArticleAction({ id: 1, action: 'submit' });
+  await performArticleAction({ id: 1, action: 'reject', reviewRound: 1, comment: '内部意见' });
+  userStore.accounts[0].user.role = 'viewer';
+  const history = vi.fn();
+  server.use(
+    http.get('*/api/admin/articles/1/review-records', () => {
+      history();
+      return HttpResponse.json([]);
+    }),
+  );
+  renderApp('/admin/articles/1');
+  expect(await screen.findByText('已驳回')).toBeVisible();
+  expect(screen.queryByText('审核记录')).not.toBeInTheDocument();
+  expect(history).not.toHaveBeenCalled();
+  expect(JSON.stringify(await getArticle(1))).not.toContain('内部意见');
 });

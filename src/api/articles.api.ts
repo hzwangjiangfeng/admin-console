@@ -1,7 +1,18 @@
-import type { ArticleListParams, CreateArticleInput, UpdateArticleInput } from '../types/articles';
+import { ARTICLE_ACTION_PATHS } from '../constants/articleStatuses';
+import type {
+  ArticleActionInput,
+  ArticleListParams,
+  CreateArticleInput,
+  UpdateArticleInput,
+} from '../types/articles';
 import { http } from '../lib/http';
 import { serializeArticleRequestParams } from '../utils/articles/listParams';
-import { readArticle, readArticleList, readArticleStats } from './articleResponses';
+import {
+  readArticle,
+  readArticleList,
+  readArticleStats,
+  readReviewRecords,
+} from './articleResponses';
 import { invalidResponse, request } from './request';
 
 export const getArticles = (params: ArticleListParams, signal?: AbortSignal) =>
@@ -37,3 +48,16 @@ export async function deleteArticle(id: number): Promise<void> {
     },
   );
 }
+
+export function performArticleAction({ id, action, ...input }: ArticleActionInput) {
+  return request(
+    () => http.post(`/admin/articles/${id}/${ARTICLE_ACTION_PATHS[action]}`, input),
+    ({ data, status }) => readArticle(data, status),
+  );
+}
+
+export const getArticleReviewRecords = (id: number, signal?: AbortSignal) =>
+  request(
+    () => http.get(`/admin/articles/${id}/review-records`, { signal }),
+    ({ data, status }) => readReviewRecords(data, status),
+  );

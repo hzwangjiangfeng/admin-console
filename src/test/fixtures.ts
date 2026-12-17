@@ -8,6 +8,7 @@ export function makeArticle(overrides: Partial<Article> = {}): Article {
     content: '文章正文',
     coverUrl: null,
     status: 'draft',
+    reviewRound: 0,
     createdAt,
     updatedAt: createdAt,
     ...overrides,

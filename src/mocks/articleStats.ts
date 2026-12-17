@@ -16,7 +16,14 @@ function getMonthKey(date: Date) {
 }
 
 export function summarizeArticles(articles: Article[], now = new Date()): ArticleStats {
-  const stats = { total: articles.length, published: 0, draft: 0, archived: 0 };
+  const stats = {
+    total: articles.length,
+    published: 0,
+    draft: 0,
+    pending_review: 0,
+    rejected: 0,
+    archived: 0,
+  };
   const channelCounts = new Map<number, number>(channelStore.channels.map(({ id }) => [id, 0]));
   const monthCounts = new Map<string, number>();
   const [year, month] = getMonthKey(now).split('-').map(Number);

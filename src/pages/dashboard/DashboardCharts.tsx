@@ -53,8 +53,20 @@ type ChartOption = ComposeOption<
 >;
 
 const STATUS_COLORS = {
-  dark: { published: '#5dd5a8', draft: '#a5b6cf', archived: '#f5ae61' },
-  light: { published: '#15805c', draft: '#61748f', archived: '#d68426' },
+  dark: {
+    pending_review: '#87b5ff',
+    rejected: '#ff9191',
+    published: '#5dd5a8',
+    draft: '#a5b6cf',
+    archived: '#f5ae61',
+  },
+  light: {
+    pending_review: '#366ed1',
+    rejected: '#bf3636',
+    published: '#15805c',
+    draft: '#61748f',
+    archived: '#d68426',
+  },
 } as const;
 
 // 判断点击事件是否为可钻取的数据项：必须是系列数据项，且数值大于 0
@@ -157,12 +169,14 @@ export default function DashboardCharts({
 
   /* 数据转换 */
   // 转换文章状态数据
-  const statuses = (['published', 'draft', 'archived'] as const).map((status) => ({
-    name: ARTICLE_STATUS_LABELS[status],
-    value: stats[status],
-    href: `/admin/articles?status=${status}`,
-    itemStyle: { color: STATUS_COLORS[resolvedTheme][status] },
-  }));
+  const statuses = (['published', 'draft', 'pending_review', 'rejected', 'archived'] as const).map(
+    (status) => ({
+      name: ARTICLE_STATUS_LABELS[status],
+      value: stats[status],
+      href: `/admin/articles?status=${status}`,
+      itemStyle: { color: STATUS_COLORS[resolvedTheme][status] },
+    }),
+  );
   // 转换频道数据
   const countsByChannel = new Map(
     stats.byChannel.map(({ channelId, count }) => [channelId, count]),
@@ -186,7 +200,7 @@ export default function DashboardCharts({
   /* 渲染图表 */
   return (
     <div className={styles.charts}>
-      {/* 状态分布环形图：展示已发布、草稿和已下架各自的占比 */}
+      {/* 状态分布环形图：展示各状态的占比 */}
       <section className={styles.panel} aria-labelledby="article-status-chart">
         <h2 id="article-status-chart">文章状态分布</h2>
         {stats.total === 0 ? (

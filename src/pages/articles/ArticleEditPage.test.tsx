@@ -19,12 +19,12 @@ it('waits for a stale refresh then protects the draft from later query updates',
   const { user } = renderApp('/admin/articles/1/edit', { client });
   expect(screen.queryByRole('textbox', { name: '标题' })).not.toBeInTheDocument();
   await act(async () => {
-    release(makeArticle({ title: '最新标题', status: 'published' }));
+    release(makeArticle({ title: '最新标题', status: 'rejected' }));
     await pending;
   });
   const title = await screen.findByRole('textbox', { name: '标题' });
   expect(title).toHaveValue('最新标题');
-  expect(screen.getByText('已发布')).toBeVisible();
+  expect(screen.getByText('已驳回')).toBeVisible();
   await user.clear(title);
   await user.type(title, '尚未保存的草稿');
   server.use(
@@ -35,7 +35,7 @@ it('waits for a stale refresh then protects the draft from later query updates',
   await act(() => client.invalidateQueries({ queryKey: articleKeys.detail(1), exact: true }));
   expect(title).toHaveValue('尚未保存的草稿');
   expect(await screen.findByText('已下架')).toBeVisible();
-  expect(screen.queryByText('已发布')).not.toBeInTheDocument();
+  expect(screen.queryByText('已驳回')).not.toBeInTheDocument();
   await user.clear(title);
   await user.type(title, '最新标题');
   await user.click(screen.getByRole('button', { name: '返回列表' }));

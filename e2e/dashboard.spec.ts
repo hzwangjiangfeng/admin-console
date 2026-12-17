@@ -1,6 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test';
 
-test('shows article aggregates and refreshes the dashboard after publishing from a metric link', async ({
+test('shows article aggregates and refreshes the dashboard after submitting from a metric link', async ({
   page,
 }) => {
   await page.clock.setFixedTime(new Date('2026-12-01T10:00:00.000Z'));
@@ -36,15 +36,19 @@ test('shows article aggregates and refreshes the dashboard after publishing from
   await expect(page).toHaveURL(/\/admin\/articles\?status=draft$/);
   await expect(articlesNav).toHaveAttribute('aria-current', 'page');
   const row = page.getByRole('row').filter({ hasText: 'React 实践 29' });
-  await row.getByRole('button', { name: '发布', exact: true }).click();
+  await row.getByRole('button', { name: '提交审核', exact: true }).click();
   await expect(row).toHaveCount(0);
 
   await dashboardNav.click();
   await expect(page.getByRole('link', { name: '文章总数 35' })).toBeVisible();
-  await expect(page.getByRole('link', { name: '已发布 13' })).toBeVisible();
+  await expect(page.getByRole('link', { name: '待审核 1' })).toBeVisible();
   await expect(page.getByRole('link', { name: '草稿 11' })).toBeVisible();
-  await expect(page.getByRole('img', { name: /文章状态分布.*已发布 13 篇/ })).toBeVisible();
+  await expect(page.getByRole('img', { name: /文章状态分布.*待审核 1 篇/ })).toBeVisible();
 
+  await expect(page.getByRole('link', { name: '已驳回 0' })).toHaveAttribute(
+    'href',
+    '/admin/articles?status=rejected',
+  );
   const chart = page.getByRole('img', { name: /^文章新增趋势/ });
   const desktopWidth = await chart.evaluate((element) => element.clientWidth);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -76,6 +80,8 @@ test('refreshes stale stats when the tab returns after Chrome stops the Mock wor
   });
   expect(created).toBe(201);
 
+  // 等待懒加载完成，避免停止 Worker 时中断图表模块请求。
+  await expect(page.getByRole('img', { name: /^文章状态分布/ }).locator('canvas')).toBeVisible();
   const session = await context.newCDPSession(page);
   await session.send('ServiceWorker.enable');
   await session.send('ServiceWorker.stopAllWorkers');

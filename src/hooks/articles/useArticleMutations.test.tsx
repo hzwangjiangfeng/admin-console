@@ -12,7 +12,7 @@ import {
   useUpdateArticleMutation,
   useDeleteArticleMutation,
   useDeleteArticlesMutation,
-  useUpdateArticlesStatusMutation,
+  useArchiveArticlesMutation,
 } from './useArticleMutations';
 
 const statsKey = articleKeys.stats();
@@ -57,17 +57,17 @@ it('continues a batch status update after a conflict and invalidates only succes
   client.setQueryData(articleKeys.detail(2), published);
   client.setQueryData(articleKeys.detail(3), archived);
 
-  const { result } = renderHook(useUpdateArticlesStatusMutation, { wrapper });
+  const { result } = renderHook(useArchiveArticlesMutation, { wrapper });
   await act(async () => {
-    const outcome = await result.current.mutateAsync({ ids: [1, 2, 3], status: 'published' });
-    expect(outcome).toEqual({ updatedIds: [1, 3], failedIds: [2] });
+    const outcome = await result.current.mutateAsync([1, 2, 3]);
+    expect(outcome).toEqual({ updatedIds: [2], failedIds: [1, 3] });
   });
   expect(client.getQueryState(currentList)?.isInvalidated).toBe(true);
   expect(client.getQueryState(filteredList)?.isInvalidated).toBe(true);
   expect(client.getQueryState(statsKey)?.isInvalidated).toBe(true);
-  expect(client.getQueryState(articleKeys.detail(1))?.isInvalidated).toBe(true);
-  expect(client.getQueryState(articleKeys.detail(2))?.isInvalidated).toBe(false);
-  expect(client.getQueryState(articleKeys.detail(3))?.isInvalidated).toBe(true);
+  expect(client.getQueryState(articleKeys.detail(1))?.isInvalidated).toBe(false);
+  expect(client.getQueryState(articleKeys.detail(2))?.isInvalidated).toBe(true);
+  expect(client.getQueryState(articleKeys.detail(3))?.isInvalidated).toBe(false);
   client.clear();
 });
 it('creation invalidates lists and deletion removes only its own detail', async () => {
@@ -88,10 +88,12 @@ it('creation invalidates lists and deletion removes only its own detail', async 
   expect(client.getQueryState(statsKey)?.isInvalidated).toBe(true);
   expect(client.getQueryState(articleKeys.detail(1))?.isInvalidated).toBe(false);
   client.setQueryData(statsKey, { total: 36 });
+  client.setQueryData(articleKeys.reviewRecords(1), []);
   const remove = renderHook(useDeleteArticleMutation, { wrapper });
   await act(() => remove.result.current.mutateAsync(1));
   expect(client.getQueryState(statsKey)?.isInvalidated).toBe(true);
   expect(client.getQueryData(articleKeys.detail(1))).toBeUndefined();
+  expect(client.getQueryData(articleKeys.reviewRecords(1))).toBeUndefined();
   expect(client.getQueryData(articleKeys.detail(2))).toBeDefined();
   client.clear();
 });

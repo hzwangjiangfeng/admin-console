@@ -112,3 +112,11 @@ it('rejects malformed JSON with HTTP 400', async () => {
   expect(response.status).toBe(400);
   expect(await response.json()).toMatchObject({ code: 'BAD_REQUEST' });
 });
+
+it('rejects direct publication even for an administrator', async () => {
+  const response = await fetch('http://localhost:5173/api/admin/articles/1', {
+    method: 'PATCH',
+    body: JSON.stringify({ status: 'published' }),
+  });
+  expect(response.status).toBe(422);
+});

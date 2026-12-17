@@ -3,13 +3,15 @@ import { http, HttpResponse } from 'msw';
 import { server } from '../test/server';
 import {
   getArticle,
+  performArticleAction,
+  getArticleReviewRecords,
   getArticles,
   getArticleStats,
   createArticle,
   updateArticle,
   deleteArticle,
 } from './articles.api';
-import { resetArticleStore } from '../mocks/data/articles';
+import { resetArticleStore, articleStore } from '../mocks/data/articles';
 import { makeArticle } from '../test/fixtures';
 import { DEFAULT_ARTICLE_PARAMS } from '../utils/articles/listParams';
 
@@ -61,24 +63,82 @@ it('reads articles from a server that has not added the cover field yet', async 
   await expect(getArticle(1)).resolves.toMatchObject({ id: 1, coverUrl: null });
 });
 
-it('creates drafts and persists each allowed status transition', async () => {
-  const created = await createArticle({ title: '状态测试', channelId: 1, content: '正文' });
-  expect(created).toMatchObject({ status: 'draft' });
-
-  for (const status of ['published', 'archived', 'published'] as const) {
-    const updated = await updateArticle(created.id, { status });
-    expect(updated).toMatchObject({ status, createdAt: created.createdAt });
-    expect(await getArticle(created.id)).toMatchObject({ status });
+it('persists multiple rounds, rejects stale decisions and clears review history on deletion', async () => {
+  const { id, reviewRound } = await createArticle({
+    title: '审核文章',
+    channelId: 1,
+    content: '正文',
+  });
+  expect(reviewRound).toBe(0);
+  await performArticleAction({ id, action: 'submit' });
+  expect(
+    (await getArticles({ ...DEFAULT_ARTICLE_PARAMS, status: 'pending_review' })).items,
+  ).toMatchObject([{ id, reviewRound: 1 }]);
+  await expect(deleteArticle(id)).rejects.toMatchObject({ status: 409 });
+  await expect(updateArticle(id, { title: '修改' })).rejects.toMatchObject({ status: 403 });
+  await performArticleAction({ id, action: 'withdraw', reviewRound: 1 });
+  await performArticleAction({ id, action: 'submit' });
+  for (const action of ['approve', 'reject', 'withdraw'] as const) {
+    await expect(
+      performArticleAction({ id, action, reviewRound: 1, comment: '旧意见' }),
+    ).rejects.toMatchObject({ status: 409, code: 'REVIEW_ROUND_MISMATCH' });
   }
-
-  const edited = await updateArticle(created.id, { title: '普通编辑' });
-  expect(edited).toMatchObject({ status: 'published' });
+  await expect(
+    performArticleAction({ id, action: 'reject', reviewRound: 2, comment: '  ' }),
+  ).rejects.toMatchObject({ status: 422 });
+  await performArticleAction({ id, action: 'reject', reviewRound: 2, comment: ' 请修改标题 ' });
+  expect((await getArticleStats()).rejected).toBe(1);
+  await expect(performArticleAction({ id, action: 'submit' })).rejects.toMatchObject({
+    status: 409,
+  });
+  expect(await updateArticle(id, { title: '新标题' })).toMatchObject({
+    status: 'draft',
+    reviewRound: 2,
+  });
+  await performArticleAction({ id, action: 'submit' });
+  expect(await performArticleAction({ id, action: 'approve', reviewRound: 3 })).toMatchObject({
+    status: 'published',
+  });
+  await expect(updateArticle(id, { title: '不能修改' })).rejects.toMatchObject({ status: 403 });
+  await performArticleAction({ id, action: 'archive' });
+  expect(await getArticleReviewRecords(id)).toMatchObject([
+    { action: 'approve', reviewRound: 3, operatorName: '管理员', operatorId: 1 },
+    { action: 'submit', reviewRound: 3 },
+    {
+      action: 'reject',
+      reviewRound: 2,
+      comment: '请修改标题',
+      fromStatus: 'pending_review',
+      toStatus: 'rejected',
+    },
+    { action: 'submit', reviewRound: 2 },
+    { action: 'withdraw', reviewRound: 1 },
+    { action: 'submit', reviewRound: 1 },
+  ]);
+  expect(await updateArticle(id, { title: '下架编辑' })).toMatchObject({ status: 'draft' });
+  await deleteArticle(id);
+  expect(articleStore.reviews).toEqual([]);
 });
+
+it.each([-1, 1.5, undefined, Number.MAX_SAFE_INTEGER + 1])(
+  'rejects invalid review round %s',
+  async (reviewRound) => {
+    const item = { ...makeArticle(), reviewRound };
+    server.use(
+      http.get('*/api/admin/articles/1', () => HttpResponse.json(item)),
+      http.get('*/api/admin/articles', () => HttpResponse.json({ items: [item], total: 1 })),
+    );
+    await expect(getArticle(1)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    await expect(getArticles(DEFAULT_ARTICLE_PARAMS)).rejects.toMatchObject({
+      code: 'INVALID_RESPONSE',
+    });
+  },
+);
 
 it('rejects illegal transitions without changing the article', async () => {
   const created = await createArticle({ title: '不能跳过发布', channelId: 1, content: '正文' });
   await expect(
-    updateArticle(created.id, { status: 'archived', title: '不能保存' }),
+    performArticleAction({ id: created.id, action: 'approve', reviewRound: 1 }),
   ).rejects.toMatchObject({
     status: 409,
     code: 'INVALID_STATUS_TRANSITION',
@@ -92,11 +152,11 @@ it('rejects deleting a published article until it is archived', async () => {
 
   await expect(deleteArticle(article.id)).rejects.toMatchObject({
     status: 409,
-    code: 'ARTICLE_IS_PUBLISHED',
+    code: 'ARTICLE_NOT_DELETABLE',
   });
   await expect(getArticle(article.id)).resolves.toEqual(article);
 
-  await updateArticle(article.id, { status: 'archived' });
+  await performArticleAction({ id: article.id, action: 'archive' });
   await expect(deleteArticle(article.id)).resolves.toBeUndefined();
   await expect(getArticle(article.id)).rejects.toMatchObject({ status: 404 });
 });
@@ -120,7 +180,7 @@ it.each([{}, { status: 'pending' }])(
   'rejects missing or unknown response status %#',
   async (override) => {
     const { id, title, channelId, createdAt, updatedAt } = makeArticle();
-    const summary = { id, title, channelId, createdAt, updatedAt };
+    const summary = { reviewRound: 0, id, title, channelId, createdAt, updatedAt };
     server.use(
       http.get('*/api/admin/articles', () =>
         HttpResponse.json({ items: [{ ...summary, ...override }], total: 1 }),
@@ -250,4 +310,15 @@ it('normalizes HTTP 400 and 500 without relying on fieldErrors', async () => {
     );
     await expect(getArticle(1)).rejects.toMatchObject({ status, message: '请求失败' });
   }
+});
+
+it('rejects malformed review history before it reaches the query cache', async () => {
+  await performArticleAction({ id: 1, action: 'submit' });
+  const [record] = await getArticleReviewRecords(1);
+  server.use(
+    http.get('*/api/admin/articles/1/review-records', () =>
+      HttpResponse.json([{ ...record, action: 'publish' }]),
+    ),
+  );
+  await expect(getArticleReviewRecords(1)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
 });

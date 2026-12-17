@@ -1,5 +1,5 @@
 import { usePermission } from '../../hooks/usePermission';
-import { canEditArticle } from '../../constants/permissions';
+import { getArticleRules } from '../../constants/articleStatuses';
 import { Alert, Button, Drawer, Flex, Skeleton, Tag, Typography } from 'antd';
 import { lazy, Suspense, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
@@ -97,7 +97,7 @@ export default function ArticlePreviewDrawer({
               <Button onClick={() => void navigate(`/admin/articles/${id}`, { state: listState })}>
                 查看完整详情
               </Button>
-              {canEditArticle(can, data.status) && (
+              {getArticleRules(data.status).edit && can('article:update') && (
                 <Button
                   type="primary"
                   onClick={() => void navigate(`/admin/articles/${id}/edit`, { state: listState })}

@@ -12,6 +12,8 @@ const metrics = [
   { key: 'total', label: '文章总数' },
   { key: 'published', label: ARTICLE_STATUS_LABELS.published },
   { key: 'draft', label: ARTICLE_STATUS_LABELS.draft },
+  { key: 'pending_review', label: ARTICLE_STATUS_LABELS.pending_review },
+  { key: 'rejected', label: ARTICLE_STATUS_LABELS.rejected },
   { key: 'archived', label: ARTICLE_STATUS_LABELS.archived },
 ] as const;
 
@@ -49,7 +51,7 @@ export default function DashboardPage() {
       )}
       {stats.isSuccess && (
         <>
-          {/* 四张统计卡：总数卡进入完整列表，状态卡进入对应的筛选列表 */}
+          {/* 统计卡：总数卡进入完整列表，状态卡进入对应的筛选列表 */}
           <div className={styles.metrics}>
             {metrics.map(({ key, label }) => (
               <Link

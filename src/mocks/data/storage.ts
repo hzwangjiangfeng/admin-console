@@ -58,6 +58,9 @@ export function withMockData(mode: StoreMode, run: (data: MockData) => Response)
     request.onsuccess = () => {
       const data = (request.result as MockData | undefined) ?? structuredClone(memoryData);
       data.userStore ??= createUserStore();
+      data.articleStore.reviews ??= [];
+      data.articleStore.nextReviewId ??= 1;
+      for (const article of data.articleStore.articles) article.reviewRound ??= 0;
       const response = run(data);
       if (mode === 'readwrite' && response.ok) store.put(data, 'data');
       setResult(response);
